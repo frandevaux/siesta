@@ -19,6 +19,7 @@ const make = (file, color, ...audio) => {
 const files = { direct: make('direct.mp4', 'navy', 300, 600), remux: make('remux.mp4', 'darkgreen', 600), white: make('claro.mp4', 'white', 300) }
 const VTT = 'WEBVTT\n\n00:00:01.000 --> 00:02:00.000\n<i>Hola</i> desde VTT\n\n00:00:50.000 --> 00:01:10.000\n—¿Y si nos quedamos hasta mañana?\n—Mañana es un día larguísimo, Ágata.\n\n00:02:05.000 --> 00:02:06.000\nfin\n'
 const ASS = '[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:02:00.00,D,,0,0,0,,{\\b1}Texto, con coma\n'
+const tile = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=red:s=320x180', '-frames:v', '1', '-f', 'mjpeg', '-'])
 const ticks = s => s * 1e7
 const ep = n => ({ Id: `e${n}`, Type: 'Episode', Name: `Capítulo ${n}`, SeriesId: 's', SeriesName: 'Serie', ParentIndexNumber: 1, IndexNumber: n, RunTimeTicks: ticks(120), UserData: {},
 	Chapters: [{ Name: 'Uno', StartPositionTicks: 0 }, { Name: 'Dos', StartPositionTicks: ticks(60) }] })
@@ -34,9 +35,21 @@ const TRACKS = {
 	castellano: [[['eng', 'English'], ['spa', 'Castellano']], [['eng', 'English'], ['spa', 'Español (España)']]],
 	ajeno: [[['eng', 'English'], ['por', 'Português']], [['eng', 'English']]],
 }
+const LONG = 'Un renglón de subtítulo tan ancho como permite'
+const cue = (lines, settings = '') => `00:00:00.000 --> 00:02:00.000${settings}\n${Array(lines).fill(LONG).join('\n')}\n\n`
+const dialogue = (style, text) => `Dialogue: 0,0:00:00.00,0:02:00.00,D,,0,0,0,,{${style}}${text}\n`
+const FILES = {
+	r1: `WEBVTT\n\n${cue(1)}`, r2: `WEBVTT\n\n${cue(2)}`, r3: `WEBVTT\n\n${cue(3)}`,
+	line: `WEBVTT\n\n${cue(1, ' line:5%')}${cue(2, ' line:85% align:center')}`,
+	pos: `[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${dialogue('\\an8', LONG)}${dialogue('\\an2\\pos(960,1070)', `${LONG}\\N${LONG}`)}`,
+}
+TRACKS.largo = [[['eng', 'English']], Object.keys(FILES).map(f => ['spa', f, false, f])]
+/** Título que no entra en un renglón, con intro y miniaturas. */
+const LARGO = { ...ep(9), Id: 'largo', Name: 'Un título larguísimo que no entra ni a palos en un solo renglón de la pantalla, por más ancha que sea la tele', SeriesName: 'Una serie',
+	Trickplay: { x: { 320: { Width: 320, Height: 180, TileWidth: 1, TileHeight: 1, Interval: 10000 } } } }
 const streams = ([audio, subs]) => [{ Index: 0, Type: 'Video', Codec: 'h264' },
 	...audio.map(([Language, DisplayTitle], i) => ({ Index: i + 1, Type: 'Audio', Language, DisplayTitle, IsDefault: !i })),
-	...subs.map(([Language, DisplayTitle, IsForced], i) => ({ Index: audio.length + i + 1, Type: 'Subtitle', Codec: 'vtt', Language, DisplayTitle, IsForced, DeliveryMethod: 'External', DeliveryUrl: '/subs/vtt' }))]
+	...subs.map(([Language, DisplayTitle, IsForced, file = 'vtt'], i) => ({ Index: audio.length + i + 1, Type: 'Subtitle', Codec: 'vtt', Language, DisplayTitle, IsForced, DeliveryMethod: 'External', DeliveryUrl: `/subs/${file}` }))]
 
 const server = createServer(async (q, r) => {
 	r.setHeader('Access-Control-Allow-Origin', '*')
@@ -59,6 +72,7 @@ const server = createServer(async (q, r) => {
 			TranscodingUrl: `/Videos/${id}/remux.mp4?ApiKey=x`, MediaStreams: TRACKS[id] ? streams(TRACKS[id]) : [{ Index: 0, Type: 'Video', Codec: 'h264' }, { Index: 1, Type: 'Audio', Language: 'eng', DisplayTitle: 'Inglés', IsDefault: true }, { Index: 2, Type: 'Audio', Language: 'spa', DisplayTitle: 'Español' },
 				sub(3, 'vtt', 'spa'), sub(4, 'ass', 'eng'), sub(5, 'pgssub', 'spa', 'Encode')] }] })
 	}
+	if (p.includes('/Trickplay/')) { r.setHeader('Content-Type', 'image/jpeg'); return r.end(tile) }
 	if (p.startsWith('/Videos/')) {
 		if (broken.has(id)) { r.setHeader('Content-Type', 'video/mp4'); return r.end('esto no es un video') }
 		const f = id === 'claro' ? files.white : p.includes('remux') ? files.remux : files.direct
@@ -67,11 +81,13 @@ const server = createServer(async (q, r) => {
 		r.writeHead(a ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': to - from + 1, ...(a && { 'Content-Range': `bytes ${from}-${to}/${f.length}` }) })
 		return r.end(f.subarray(from, to + 1))
 	}
+	if (FILES[p.slice(6)]) return r.end(FILES[p.slice(6)])
 	if (p === '/subs/vtt') return r.end(VTT)
 	if (p === '/subs/ass') return r.end(ASS)
-	if (p.startsWith('/MediaSegments')) return list(id === 'e1' ? [{ Type: 'Intro', StartTicks: ticks(20), EndTicks: ticks(40) }, { Type: 'Outro', StartTicks: ticks(100), EndTicks: ticks(118) }] : [])
+	if (p.startsWith('/MediaSegments')) return list(id === 'e1' || id === 'largo' ? [{ Type: 'Intro', StartTicks: ticks(20), EndTicks: ticks(40) }, { Type: 'Outro', StartTicks: ticks(100), EndTicks: ticks(118) }] : [])
 	if (p === '/Shows/s/Episodes') return list([ep(1), ep(2)].slice(searchParams.get('startItemId') === 'e2' ? 1 : 0))
 	if (p === '/UserViews' || /Resume|NextUp|Similar|^\/Items$/.test(p)) return list([])
+	if (id === 'largo') return json(LARGO)
 	if (id) return json(id[0] === 'e' ? ep(Number(id.slice(1))) : { ...ep(9), Id: id, Type: 'Movie', Name: id })
 	json({})
 }).listen(0, '127.0.0.1')
@@ -196,6 +212,86 @@ async function languageSuite() {
 	await shot('7-idioma')
 }
 
+/** Dónde quedan los subtítulos con cada cosa que puede haber en pantalla. */
+async function subtitleSuite() {
+	const look = () => page.evaluate(() => {
+		const rect = e => { const { left, top, right, bottom } = e.getBoundingClientRect(); return { left, top, right, bottom } }
+		const seen = s => { const e = document.querySelector(s); return e && getComputedStyle(e).display !== 'none' ? rect(e) : null }
+		const lines = [].concat(...[...document.querySelectorAll('.subs p')].map(p => { const r = document.createRange(); r.selectNodeContents(p); return [...r.getClientRects()].filter(b => b.width).map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) }))
+		return { lines, shown: getComputedStyle(document.querySelector('.subs')).visibility === 'visible', names: seen('.names'), title: seen('.names .name'), timeline: seen('.timeline'), skip: seen('.skip'), panel: seen('.panel'), preview: seen('.preview') }
+	})
+	const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+	/** Vacío si todos los renglones se ven enteros y no tocan nada. */
+	const trouble = o => {
+		const out = o.lines.length && o.shown ? [] : ['no se ven']
+		for (const l of o.lines) {
+			if (l.left < 0 || l.top < 0 || l.right > 1920 || l.bottom > 1080) out.push('fuera de pantalla')
+			for (const k of ['names', 'timeline', 'skip', 'panel', 'preview']) if (o[k] && hits(l, o[k])) out.push(`pisa ${k}`)
+		}
+		for (let i = 1; i < o.lines.length; i++) if (o.lines[i].top < o.lines[i - 1].top + 20) out.push('renglones encimados')
+		return [...new Set(out)]
+	}
+	/** Blancos puros del último renglón: si algo lo tapa o lo sombrea, bajan. */
+	const whites = async () => {
+		const l = (await look()).lines.pop()
+		const png = (await page.screenshot({ clip: { x: l.left, y: l.top, width: l.right - l.left, height: l.bottom - l.top } })).toString('base64')
+		return page.evaluate(async png => {
+			const img = new Image()
+			img.src = `data:image/png;base64,${png}`
+			await img.decode()
+			const c = document.createElement('canvas')
+			c.width = img.width; c.height = img.height
+			const g = c.getContext('2d')
+			g.drawImage(img, 0, 0)
+			const d = g.getImageData(0, 0, c.width, c.height).data
+			let n = 0
+			for (let i = 0; i < d.length; i += 4) if (d[i] > 250 && d[i + 1] > 250 && d[i + 2] > 250) n++
+			return n
+		}, png)
+	}
+	const pick = async name => { await page.evaluate(n => host.player.setSubtitle(host.player.stream.subtitles.find(t => t.title === n)), name); await until(() => document.querySelector('.subs p')) }
+
+	for (const [size, scale] of [['Normal', 1], ['Muy grande', 1.5]]) {
+		await page.evaluate(s => { host.closePlayer(); localStorage.setItem('subtitleSize', s) }, scale)
+		await play({ id: 'largo' }); await running(.3); await page.evaluate(() => { host.player.video.pause() })
+		for (const [name, what] of [['r1', '1 renglón'], ['r2', '2 renglones'], ['r3', '3 renglones'], ['line', 'VTT con line:'], ['pos', 'ASS con posición']]) {
+			await pick(name)
+			const bad = []
+			const note = async (where, extra) => { const o = await look(); for (const x of [...trouble(o), ...(extra ? extra(o) : [])]) bad.push(`${where}: ${x}`) }
+			await page.evaluate(() => { host.player.hide() }); await page.waitForTimeout(50)
+			await note('solo')
+			const plain = await whites()
+			await page.evaluate(() => host.player.show()); await page.waitForTimeout(350)
+			await note('controles', o => {
+				const air = o.names.top - Math.max(...o.lines.map(l => l.bottom))
+				return [...(air < 20 ? [`aire ${air}`] : []), ...(o.title.bottom - o.title.top > 64 ? ['título en dos renglones'] : [])]
+			})
+			const over = await whites()
+			if (over < plain * .97) bad.push(`controles: apagados ${over}/${plain}`)
+			if (name === 'r3') await shot(`${scale === 1 ? 1 : 2}-controles`)
+			await page.evaluate(() => host.player.more())
+			await note('panel', o => (o.panel ? [] : ['sin panel']))
+			if (name === 'r2' && scale > 1) await shot('3-panel')
+			await page.evaluate(() => { host.player.closePanel(); host.player.hide(); host.player.video.currentTime = 25 })
+			await until(() => document.querySelector('.skip:not(.hidden)'))
+			await note('saltar intro', o => (o.skip ? [] : ['sin botón']))
+			if (name === 'r3' && scale > 1) await shot('4-saltar-intro')
+			await page.evaluate(() => { host.player.video.currentTime = 1 })
+			await until(() => document.querySelector('.skip.hidden'))
+			check(`${size}, ${what}: enteros con controles, panel y saltar intro`, !bad.length, bad.join('; '))
+		}
+	}
+	await pick('r3'); await page.evaluate(() => { host.player.show() })
+	await page.waitForTimeout(350)
+	const placed = (await look()).lines[2].bottom
+	await page.evaluate(() => host.player.scrubBy(30000, 0))
+	check('con la miniatura se ocultan', await until(() => getComputedStyle(document.querySelector('.preview')).display === 'block' && getComputedStyle(document.querySelector('.subs')).visibility === 'hidden', null, 3000))
+	await page.screenshot({ path: 'dist/capturas/subtitulos-5-miniatura.png' })
+	check('al soltar vuelven a su lugar', await until(() => host.player.scrub == null && getComputedStyle(document.querySelector('.subs')).visibility === 'visible', null, 3000) && (await look()).lines[2].bottom === placed)
+	await page.evaluate(() => { host.player.item.trickplay = null; host.player.scrubBy(30000, 0) })
+	check('sin miniaturas siguen a la vista', !trouble(await look()).length, trouble(await look()).join())
+}
+
 async function playerSuite() {
 	await play({ id: 'e1' })
 	check('arranca directo', await running(.5) && /stream\.mp4/.test((await state()).src))
@@ -280,14 +376,14 @@ async function playerSuite() {
 	const low = await gap()
 	await page.evaluate(() => { host.player.show() })
 	const high = await gap()
-	check('con los controles, los subtítulos quedan por encima del título', low.under === 76 && high.under === 335 && high.free >= 0 && !high.moved, JSON.stringify([low, high]))
+	check('con los controles, los subtítulos quedan por encima del título', low.under === 76 && high.under === 362 && high.free >= 24 && !high.moved, JSON.stringify([low, high]))
 	await shot('6-botones-sobre-blanco')
 	await page.evaluate(() => host.player.more())
 	check('al abrir un panel vuelven abajo', (await gap()).under === 76)
-	await key('Escape'); check('al cerrarlo suben con los controles', (await gap()).under === 335)
+	await key('Escape'); check('al cerrarlo suben con los controles', (await gap()).under === 362)
 	await key('Escape'); check('al ocultar los controles bajan', (await gap()).under === 76, JSON.stringify(await gap()))
 }
 
-try { await (ambient ? ambientSuite() : process.env.SUITE === 'idiomas' ? languageSuite() : playerSuite()) } catch (e) { t.fail(e) }
+try { await (ambient ? ambientSuite() : process.env.SUITE === 'idiomas' ? languageSuite() : process.env.SUITE === 'subtitulos' ? subtitleSuite() : playerSuite()) } catch (e) { t.fail(e) }
 server.close()
 await t.end()

@@ -81,8 +81,6 @@ export class Player {
 
 	build(parent) {
 		this.el = el('player', parent)
-		this.subs = el('subs', this.el)
-		this.subs.style.fontSize = `${Math.round(54 * prefs.subtitleSize)}px`
 		this.spinner = el('spinner', this.el)
 		this.controls = el('controls hidden', this.el)
 		this.names = el('names', this.controls)
@@ -99,6 +97,9 @@ export class Player {
 		this.buttons = el('buttons', this.controls)
 		this.skip = this.el.appendChild(pill('', () => this.skipSegment()))
 		this.skip.classList.add('skip', 'hidden')
+		// Después de los controles: así se dibujan delante del sombreado y style.css los corre según lo que haya a la vista
+		this.subs = el('subs', this.el)
+		this.subs.style.fontSize = `${Math.round(54 * prefs.subtitleSize)}px`
 		line.onpick = e => {
 			// Con el puntero se salta al lugar señalado; con las flechas, OK confirma o pausa
 			if (e) { const r = line.getBoundingClientRect(); this.seek((e.clientX - r.left) / r.width * this.duration); this.hideLater() }
@@ -424,12 +425,6 @@ export class Player {
 
 	get visible() { return !this.controls.classList.contains('hidden') }
 
-	/** Con los controles a la vista, los subtítulos se corren por encima del título. */
-	setVisible(on) {
-		this.controls.classList.toggle('hidden', !on)
-		this.subs.classList.toggle('raised', on)
-	}
-
 	drawLine() {
 		const total = this.duration
 		if (total <= 0) return
@@ -451,7 +446,7 @@ export class Player {
 
 	show() {
 		if (!this.visible) {
-			this.setVisible(true)
+			this.controls.classList.remove('hidden')
 			appear(this.controls)
 			this.skip.classList.add('hidden')
 			focus(this.line)
@@ -462,7 +457,7 @@ export class Player {
 
 	hide() {
 		clearTimeout(this.hiding)
-		this.setVisible(false)
+		this.controls.classList.add('hidden')
 		this.setScrubbing(false)
 	}
 
@@ -509,7 +504,7 @@ export class Player {
 
 	setScrubbing(on) {
 		this.controls.classList.toggle('scrubbing', on)
-		if (!on) { this.wanted = -1; this.preview.classList.remove('ready') }
+		if (!on) { this.wanted = -1; this.controls.classList.remove('previewing') }
 	}
 
 	clearTiles() {
@@ -541,7 +536,7 @@ export class Player {
 		p.backgroundImage = `url(${this.tiles.get(tile)})`
 		p.backgroundSize = `${t.cols * 416}px auto`
 		p.backgroundPosition = `${-(n % per % t.cols) * 416}px ${-Math.floor(n % per / t.cols) * t.height * scale}px`
-		this.preview.classList.add('ready')
+		this.controls.classList.add('previewing')
 	}
 
 	updateButtons() {
@@ -565,13 +560,15 @@ export class Player {
 	openPanel(title, options) {
 		clearTimeout(this.hiding)
 		this.closePanel()
-		this.setVisible(false)
+		this.controls.classList.add('hidden')
+		this.el.classList.add('choosing')
 		this.panel = new Panel(this.el, title, options, () => { this.closePanel(); this.hide() })
 	}
 
 	closePanel(back) {
 		if (!this.panel) return
 		this.panel.remove()
+		this.el.classList.remove('choosing')
 		this.panel = null
 		if (back) this.show()
 	}

@@ -15,6 +15,7 @@
 		"e2e:player": "node test/player.mjs",
 		"e2e:ambient": "node test/ambient.mjs",
 		"e2e:languages": "node test/languages.mjs",
+		"e2e:subtitles": "node test/subtitles.mjs",
 		"e2e:home": "node test/home.mjs",
 		"screenshots": "node tools/capturas.mjs"
 	},
