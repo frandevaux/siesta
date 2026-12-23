@@ -1,0 +1,249 @@
+package tv.butaca.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import tv.butaca.app
+import tv.butaca.data.DeviceProfile
+import tv.butaca.data.Item
+import tv.butaca.data.TvHome
+import tv.butaca.data.reshuffle
+import tv.butaca.player.PlayerActivity
+
+class MainActivity : Activity() {
+	val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+	lateinit var backdrop: Backdrop
+		private set
+	private lateinit var root: FrameLayout
+	private val pages = ArrayList<Screen>()
+	private lateinit var nav: Nav
+	private var login: Login? = null
+	private var starting: Job? = null
+	private var reported = false
+	private var home: HomePage? = null
+
+	override fun onCreate(state: Bundle?) {
+		super.onCreate(state)
+		Fonts.init(this)
+		// El fondo ya cubre la pantalla: sin esto se pintaría dos veces
+		window.setBackgroundDrawable(null)
+		backdrop = Backdrop(this, scope)
+		root = FrameLayout(this).apply { clipChildren = false; addView(backdrop) }
+		nav = Nav(this, TABS, ::showTab) { pages.lastOrNull()?.focusContent() }
+		nav.visibility = View.GONE
+		root.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(20) })
+		setContentView(root)
+		if (app.session.loggedIn) push(HomePage(this)) else showLogin()
+		if (state == null) playFrom(intent)
+		scope.launch { app.changes.drop(1).collect { (listOfNotNull(home as Screen?) + pages).distinct().forEach(Screen::refresh) } }
+	}
+
+	override fun onNewIntent(intent: Intent) {
+		super.onNewIntent(intent)
+		playFrom(intent)
+	}
+
+	/** Lo elegido en "Seguir viendo" del inicio de la tele. */
+	private fun playFrom(intent: Intent) {
+		val id = intent.getStringExtra(PLAY) ?: return
+		if (!app.session.loggedIn || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+		scope.launch {
+			try { play(app.api.item(id)) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+				Toast.makeText(this@MainActivity, "No se pudo reproducir: ${e.message}", Toast.LENGTH_LONG).show()
+			}
+		}
+	}
+
+	@Deprecated("Deprecated in Java")
+	override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+		super.onActivityResult(request, result, data)
+		pages.lastOrNull()?.refresh()
+	}
+
+	override fun onDestroy() {
+		scope.cancel()
+		super.onDestroy()
+	}
+
+	private var panel: Panel? = null
+	private var beforePanel: View? = null
+	private var scrim: View? = null
+
+	fun choose(title: String, options: List<Option>) {
+		closePanel()
+		beforePanel = currentFocus
+		scrim = View(this).also { it.setBackgroundColor(0x99000000.toInt()); root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+		panel = Panel(this, title, options, ::closePanel).also {
+			root.addView(it, FrameLayout.LayoutParams(dp(360), -2, Gravity.CENTER).apply { topMargin = dp(36); bottomMargin = dp(36) })
+		}
+	}
+
+	private fun closePanel() {
+		val p = panel ?: return
+		panel = null
+		root.removeView(p)
+		scrim?.let(root::removeView)
+		scrim = null
+		beforePanel?.takeIf { it.isAttachedToWindow }?.requestFocus() ?: pages.lastOrNull()?.focusContent()
+	}
+
+	fun firstContent() {
+		if (reported) return
+		reported = true
+		root.post { reportFullyDrawn() }
+		// Se deja listo para que el primer "Reproducir" no espere
+		scope.launch(Dispatchers.Default) { DeviceProfile.json }
+	}
+
+	private fun showLogin() {
+		login = Login(this).also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+	}
+
+	fun loggedIn() {
+		login?.let { it.destroy(); root.removeView(it) }
+		login = null
+		push(HomePage(this))
+	}
+
+	fun sessionExpired() {
+		if (login != null) return
+		app.session.logout()
+		app.prefs.clearMixes()
+		app.scope.launch { TvHome.sync(app, emptyList()) }
+		(listOfNotNull(home as Screen?) + pages).distinct().forEach { it.destroy(); root.removeView(it.view) }
+		home = null
+		pages.clear()
+		nav.reset()
+		nav.visibility = View.GONE
+		backdrop.show(null, false)
+		showLogin()
+	}
+
+	val navFocused get() = nav.hasFocus()
+	fun focusNav() { if (pages.size == 1) nav.focusTab() }
+
+	/** Las pestañas solo existen en las pantallas de primer nivel y se van al bajar. */
+	fun scrolled(page: Screen, y: Float) {
+		if (pages.size == 1 && pages[0] === page) nav.fade(y / dp(70f))
+	}
+
+	private fun showTab(i: Int) {
+		if (pages.size != 1) return
+		val old = pages[0]
+		// Inicio queda armado para volver al instante; las grillas se liberan
+		val page: Screen = when (i) {
+			0 -> home ?: return
+			4 -> SearchPage(this)
+			5 -> SettingsPage(this)
+			else -> GridPage(this, TYPES[i - 1])
+		}
+		if (page === old) return
+		old.leave()
+		if (old !== home) { old.destroy(); root.removeView(old.view) }
+		if (page.view.parent == null) root.addView(page.view, root.indexOfChild(nav), FrameLayout.LayoutParams(-1, -1))
+		pages[0] = page
+		page.enter(true, focus = false)
+	}
+
+	private fun push(page: Screen) {
+		if (page is HomePage) home = page
+		root.addView(page.view, root.indexOfChild(nav), FrameLayout.LayoutParams(-1, -1))
+		pages.lastOrNull()?.leave()
+		pages.add(page)
+		nav.visibility = if (pages.size == 1) View.VISIBLE else View.GONE
+		page.enter(pages.size > 1)
+	}
+
+	fun open(item: Item) = push(DetailPage(this, item))
+
+	fun play(item: Item, fromStart: Boolean = false, shuffle: Boolean = false) {
+		if (starting?.isActive == true) return
+		starting = scope.launch {
+			try {
+				val queue = when (item.type) {
+					"Series" -> if (shuffle) app.api.shufflable(item.id) else listOfNotNull(app.api.nextUp(item.id) ?: app.api.episodes(item.id).firstOrNull())
+					"BoxSet", "Season" -> app.api.playable(item.id)
+					else -> listOf(item)
+				}.let { if (shuffle) reshuffle(it) else it }
+				val first = queue.firstOrNull() ?: return@launch Toast.makeText(this@MainActivity, "No hay nada para reproducir", Toast.LENGTH_SHORT).show()
+				startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
+					.putExtra(PlayerActivity.IDS, queue.map { it.id }.toTypedArray())
+					.putExtra(PlayerActivity.AMBIENT, shuffle)
+					.putExtra(PlayerActivity.START, if (fromStart || shuffle || queue.size > 1) 0L else first.positionMs))
+				if (shuffle) { app.prefs.addMix(item.id); app.changed() }
+			} catch (e: CancellationException) { throw e } catch (e: Exception) {
+				Toast.makeText(this@MainActivity, "No se pudo reproducir: ${e.message}", Toast.LENGTH_LONG).show()
+			}
+		}
+	}
+
+	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+		panel?.let { p ->
+			if (event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
+				if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
+					KeyEvent.KEYCODE_DPAD_UP -> p.move(-1)
+					KeyEvent.KEYCODE_DPAD_DOWN -> p.move(1)
+				}
+				return true
+			}
+			return super.dispatchKeyEvent(event)
+		}
+		val page = pages.lastOrNull()
+		if (page != null && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
+			if (event.action == KeyEvent.ACTION_DOWN) when {
+				!nav.hasFocus() -> page.onKey(event.keyCode)
+				event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> nav.move(-1)
+				event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> nav.move(1)
+				event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> { nav.flush(); pages.last().focusContent() }
+			}
+			return true
+		}
+		return super.dispatchKeyEvent(event)
+	}
+
+	@Deprecated("Deprecated in Java")
+	override fun onBackPressed() {
+		val page = pages.lastOrNull()
+		when {
+			panel != null -> closePanel()
+			page == null -> finish()
+			pages.size == 1 -> when {
+				!nav.hasFocus() && page.toTop() -> Unit
+				nav.selected == 0 -> moveTaskToBack(true)
+				nav.hasFocus() -> nav.home()
+				else -> nav.focusTab()
+			}
+			else -> {
+				pages.removeAt(pages.lastIndex)
+				page.leave()
+				page.destroy()
+				root.removeView(page.view)
+				pages.last().enter(true)
+			}
+		}
+	}
+
+	companion object {
+		const val PLAY = "play"
+		private val TABS = listOf("Inicio", "Películas", "Series", "Colecciones", "Buscar", "Ajustes")
+		private val TYPES = listOf("Movie", "Series", "BoxSet")
+	}
+
+	override fun onTrimMemory(level: Int) {
+		super.onTrimMemory(level)
+		if (level >= TRIM_MEMORY_UI_HIDDEN) app.images.memoryCache?.clear()
+	}
+}

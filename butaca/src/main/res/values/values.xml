@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="app_name">Butaca</string>
+	<string name="screen_off_why">Permite que el temporizador apague la tele al terminar.</string>
+	<style name="Theme.Butaca" parent="android:Theme.Material.NoActionBar">
+		<item name="android:windowFullscreen">true</item>
+		<item name="android:windowBackground">@android:color/black</item>
+		<item name="android:colorBackground">@android:color/black</item>
+		<item name="android:windowAnimationStyle">@null</item>
+		<item name="android:defaultFocusHighlightEnabled">false</item>
+	</style>
+</resources>

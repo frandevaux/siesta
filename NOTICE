@@ -1,0 +1,40 @@
+Butaca - cliente no oficial de Jellyfin para Android TV
+Copyright (C) 2026 Los autores de Butaca
+
+Este programa es software libre: se puede redistribuir y modificar según los
+términos de la Licencia Pública General de GNU, versión 3 o (a elección)
+cualquier versión posterior. Se distribuye SIN NINGUNA GARANTÍA. Ver LICENSE.
+
+--------------------------------------------------------------------------------
+Código derivado
+
+Butaca adapta partes de DUNE, que deriva de Jellyfin for Android TV:
+
+- butaca/src/main/kotlin/tv/butaca/data/MediaCodecCapabilitiesTest.kt
+- butaca/src/main/kotlin/tv/butaca/data/DeviceProfile.kt
+- butaca/src/main/kotlin/tv/butaca/player/Engine.kt
+
+DUNE - Jellyfin Android TV Client
+Copyright (C) 2023-2025 Sam42a
+https://github.com/Sam42a/DUNE (commit 831224c)
+
+Jellyfin for Android TV
+Copyright (C) 2017-2025 Jellyfin Contributors
+https://github.com/jellyfin/jellyfin-androidtv
+
+Ambos se distribuyen bajo la GPL versión 2; DUNE indica "o cualquier versión
+posterior". Texto en licencias/GPL-2.0.txt.
+
+--------------------------------------------------------------------------------
+Bibliotecas incluidas en el APK
+
+- Jellyfin Media3 FFmpeg decoder    GPL-3.0      https://github.com/jellyfin/jellyfin-androidx-media
+- libass-android (ass-media)        MIT          https://github.com/peerless2012/libass-android
+- AndroidX y Media3 (ExoPlayer)     Apache-2.0   https://developer.android.com/jetpack/androidx
+- Kotlin y kotlinx.coroutines       Apache-2.0   https://kotlinlang.org
+- Coil                              Apache-2.0   https://coil-kt.github.io/coil
+- OkHttp y Okio                     Apache-2.0   https://square.github.io/okhttp
+
+Tipografía
+
+- Inter                             OFL-1.1      https://rsms.me/inter (licencias/Inter-OFL.txt)

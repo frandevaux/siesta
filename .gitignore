@@ -1,0 +1,22 @@
+# Compilación
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+
+# Configuración de cada máquina
+local.properties
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Claves de firma: nunca al repo
+keystore.properties
+*.jks
+*.keystore
+*.p12
+
+# Notas privadas
+CONTEXTO.md
