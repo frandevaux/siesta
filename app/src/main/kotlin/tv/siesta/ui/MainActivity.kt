@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -43,7 +45,7 @@ class MainActivity : Activity() {
 		window.setBackgroundDrawable(null)
 		backdrop = Backdrop(this, scope)
 		root = FrameLayout(this).apply { clipChildren = false; addView(backdrop) }
-		nav = Nav(this, TABS, ::showTab, { pages.lastOrNull()?.focusContent() })
+		nav = Nav(this, TABS.map { tr(it) }, ::showTab, { pages.lastOrNull()?.focusContent() })
 		nav.visibility = View.GONE
 		root.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(20) })
 		setContentView(root)
@@ -64,7 +66,7 @@ class MainActivity : Activity() {
 		if (!app.session.loggedIn || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
 		scope.launch {
 			try { app.api.item(id).let { if (play != null) play(it) else open(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
-				Toast.makeText(this@MainActivity, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show()
+				Toast.makeText(this@MainActivity, tr(R.string.open_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -111,7 +113,7 @@ class MainActivity : Activity() {
 		if (reported) return
 		reported = true
 		root.post { reportFullyDrawn() }
-		// Se deja listo para que el primer "Reproducir" no espere
+		// Se deja listo para que el primer tr(R.string.play) no espere
 		scope.launch(Dispatchers.Default) { DeviceProfile.json }
 	}
 
@@ -186,14 +188,14 @@ class MainActivity : Activity() {
 					"BoxSet", "Season" -> app.api.playable(item.id)
 					else -> listOf(item)
 				}.let { if (shuffle) reshuffle(it) else it }
-				val first = queue.firstOrNull() ?: return@launch Toast.makeText(this@MainActivity, "No hay nada para reproducir", Toast.LENGTH_SHORT).show()
+				val first = queue.firstOrNull() ?: return@launch Toast.makeText(this@MainActivity, tr(R.string.nothing_to_play), Toast.LENGTH_SHORT).show()
 				startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
 					.putExtra(PlayerActivity.IDS, queue.map { it.id }.toTypedArray())
 					.putExtra(PlayerActivity.AMBIENT, shuffle)
 					.putExtra(PlayerActivity.START, if (fromStart || shuffle || queue.size > 1) 0L else first.positionMs))
 				if (shuffle) { app.prefs.addMix(item.id); app.changed() }
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				Toast.makeText(this@MainActivity, "No se pudo reproducir: ${e.message}", Toast.LENGTH_LONG).show()
+				Toast.makeText(this@MainActivity, tr(R.string.play_failed_why, e.message.orEmpty()), Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -252,7 +254,7 @@ class MainActivity : Activity() {
 	companion object {
 		const val PLAY = "play"
 		const val OPEN = "open"
-		private val TABS = listOf("Inicio", "Películas", "Series", "Colecciones", "Buscar", "Ajustes")
+		private val TABS = listOf(R.string.tab_home, R.string.movies, R.string.shows, R.string.collections, R.string.tab_search, R.string.tab_settings)
 		private val TYPES = listOf("Movie", "Series", "BoxSet")
 	}
 

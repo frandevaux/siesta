@@ -1,5 +1,7 @@
 package tv.siesta.player
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
@@ -83,7 +85,7 @@ class Track(o: JSONObject) : Spoken {
 	val index = o.optInt("Index")
 	val type: String = o.optString("Type")
 	override val language: String? = o.optString("Language").ifEmpty { null }
-	override val title: String = o.optString("DisplayTitle").ifEmpty { language ?: "Pista $index" }
+	override val title: String = o.optString("DisplayTitle").ifEmpty { language ?: tr(R.string.track_n, index) }
 	/** Con español latino o de España ya distinguidos. */
 	val spoken get() = spokenLanguage(language, title)
 	val external = o.optBoolean("IsExternal")
@@ -110,14 +112,14 @@ class Stream(val itemId: String, val sourceId: String, val session: String, val 
 
 suspend fun Api.resolve(itemId: String, startMs: Long, audio: Int?, subtitle: Int, mode: Mode, bitrate: Int): Stream {
 	val info = playbackInfo(itemId, DeviceProfile.json, startMs, audio, subtitle, null, mode, bitrate)
-	info.optString("ErrorCode").takeIf { it.isNotEmpty() && it != "null" }?.let { error("el servidor respondió $it") }
-	val source = info.optJSONArray("MediaSources").objects().firstOrNull() ?: error("no hay archivo de video")
+	info.optString("ErrorCode").takeIf { it.isNotEmpty() && it != "null" }?.let { error(tr(R.string.server_answered, it)) }
+	val source = info.optJSONArray("MediaSources").objects().firstOrNull() ?: error(tr(R.string.no_video_file))
 	val transcoding = source.optString("TranscodingUrl").takeIf { it.isNotEmpty() && it != "null" }
 	val sourceId = source.getString("Id")
 	val (method, url) = when {
 		mode == Mode.DIRECT && source.optBoolean("SupportsDirectPlay") -> "DirectPlay" to url("/Videos/$itemId/stream", "static" to true, "mediaSourceId" to sourceId, "tag" to source.optString("ETag").ifEmpty { null })
 		transcoding != null -> (if (source.optBoolean("SupportsDirectStream")) "DirectStream" else "Transcode") to absolute(transcoding)
-		else -> error("formato no compatible")
+		else -> error(tr(R.string.unsupported))
 	}
 	return Stream(itemId, sourceId, info.optString("PlaySessionId"), method, url,
 		source.optJSONArray("MediaStreams").objects().map(::Track), if (source.has("DefaultAudioStreamIndex")) source.optInt("DefaultAudioStreamIndex") else null)

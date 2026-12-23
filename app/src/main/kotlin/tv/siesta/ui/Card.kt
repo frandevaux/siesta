@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -25,11 +27,14 @@ import tv.siesta.data.RowStyle
 
 /** Medidas (px) y pinceles compartidos por todas las tarjetas de un estilo. */
 class CardSpec private constructor(c: Context, val style: RowStyle) {
-	val imageW = c.dp(when (style) { RowStyle.LANDSCAPE -> 201; RowStyle.EPISODE -> 240; RowStyle.POSTER -> 127; RowStyle.PERSON -> 104; RowStyle.SEASON -> 118 })
-	val imageH = c.dp(when (style) { RowStyle.LANDSCAPE -> 113; RowStyle.EPISODE -> 135; RowStyle.POSTER -> 190; RowStyle.PERSON -> 104; RowStyle.SEASON -> 36 })
-	val gap = c.dp(when (style) { RowStyle.SEASON -> 0; else -> 20 })
+	val title = text(c, if (style == RowStyle.SEASON) 14f else 13f, Fonts.semibold, TEXT)
 	/** Las temporadas son texto suelto, centrado en su lugar: se corren para que la primera quede alineada con lo demás. */
 	val inset = c.dp(if (style == RowStyle.SEASON) 17 else 0)
+	val imageW = c.dp(when (style) { RowStyle.LANDSCAPE -> 201; RowStyle.EPISODE -> 240; RowStyle.POSTER -> 127; RowStyle.PERSON -> 104; RowStyle.SEASON -> 0 }) +
+		// El ancho de "Temporada 1" cambia con el idioma
+		(if (style == RowStyle.SEASON) title.measureText(tr(R.string.season_n, 1)).toInt() + 2 * inset else 0)
+	val imageH = c.dp(when (style) { RowStyle.LANDSCAPE -> 113; RowStyle.EPISODE -> 135; RowStyle.POSTER -> 190; RowStyle.PERSON -> 104; RowStyle.SEASON -> 36 })
+	val gap = c.dp(when (style) { RowStyle.SEASON -> 0; else -> 20 })
 	val height = imageH + c.dp(when (style) { RowStyle.LANDSCAPE -> 46; RowStyle.EPISODE -> 92; RowStyle.POSTER -> 30; RowStyle.PERSON -> 44; RowStyle.SEASON -> 0 })
 	val step = imageW + gap
 	/** Oscurece de a poco el tercio de abajo de la imagen. */
@@ -39,7 +44,6 @@ class CardSpec private constructor(c: Context, val style: RowStyle) {
 	val radius = when (style) { RowStyle.PERSON, RowStyle.SEASON -> imageH / 2f; else -> c.dp(10f) }
 	val growth = when (style) { RowStyle.POSTER -> .09f; RowStyle.SEASON -> .05f; else -> .08f }
 
-	val title = text(c, if (style == RowStyle.SEASON) 14f else 13f, Fonts.semibold, TEXT)
 	/** Texto negro sobre blanco, para lo enfocado. */
 	val picked = TextPaint(title).apply { color = Color.BLACK }
 	val sub = text(c, 12f, Fonts.regular, TEXT_2)
@@ -101,7 +105,7 @@ class Card(context: Context, private val spec: CardSpec) : View(context) {
 			RowStyle.LANDSCAPE -> {
 				line1 = cut(item.seriesName ?: item.name, spec.title)
 				line2 = cut(if (item.isEpisode) listOfNotNull(item.episodeCode, item.name).joinToString(" · ")
-					else if (item.positionMs > 0) "Quedan ${formatRuntime(item.runtimeMs - item.positionMs)}" else item.year?.toString().orEmpty(), spec.sub)
+					else if (item.positionMs > 0) tr(R.string.time_left, formatRuntime(item.runtimeMs - item.positionMs)) else item.year?.toString().orEmpty(), spec.sub)
 			}
 			RowStyle.EPISODE -> {
 				line1 = cut(if (item.episode != null) "${item.episode}. ${item.name}" else item.name, spec.title)

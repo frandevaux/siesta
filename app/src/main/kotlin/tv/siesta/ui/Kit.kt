@@ -1,5 +1,6 @@
 package tv.siesta.ui
 
+import tv.siesta.data.tr
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -212,5 +213,9 @@ class IconPill(context: Context, private val icon: Icon, private val label: Stri
 
 fun formatRuntime(ms: Long): String {
 	val min = (ms / 60_000).toInt().coerceAtLeast(1)
-	return if (min >= 60) "${min / 60} h" + (if (min % 60 > 0) " ${min % 60} min" else "") else "$min min"
+	return when {
+		min < 60 -> tr(R.string.minutes, min)
+		min % 60 == 0 -> tr(R.string.hours, min / 60)
+		else -> tr(R.string.hours_minutes, min / 60, min % 60)
+	}
 }

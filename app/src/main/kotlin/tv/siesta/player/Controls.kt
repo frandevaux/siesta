@@ -1,5 +1,7 @@
 package tv.siesta.player
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -165,7 +167,7 @@ class Controls(context: Context, scope: CoroutineScope) : LinearLayout(context) 
 		for ((label, action) in items) buttons.addView(Pill(context, label) { action() }.apply { textSize = 13f; setPadding(dp(18), 0, dp(18), 0) },
 			LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { rightMargin = dp(10) })
 		buttons.addView(View(context), LayoutParams(0, 0, 1f))
-		buttons.addView(DotsPill(context, "Más opciones", more), LayoutParams(dp(38), MATCH_PARENT))
+		buttons.addView(DotsPill(context, tr(R.string.more_options), more), LayoutParams(dp(38), MATCH_PARENT))
 		if (focused >= 0) pills[focused.coerceAtMost(pills.size - 1)].requestFocus()
 	}
 

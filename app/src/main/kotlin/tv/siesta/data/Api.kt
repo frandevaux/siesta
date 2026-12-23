@@ -1,5 +1,7 @@
 package tv.siesta.data
 
+import tv.siesta.R
+import androidx.annotation.StringRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,11 +22,13 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class HttpError(val code: Int) : IOException("El servidor respondió $code")
+class HttpError(val code: Int) : IOException(tr(R.string.server_answered, code))
 
-enum class Sort(val key: String, val label: String) {
-	NAME("SortName", "Nombre"), ADDED("DateCreated,SortName", "Agregado"), YEAR("PremiereDate,SortName", "Estreno"),
-	SCORE("CommunityRating,SortName", "Puntaje"), RANDOM("Random", "Al azar")
+enum class Sort(val key: String, @StringRes private val text: Int) {
+	NAME("SortName", R.string.sort_name), ADDED("DateCreated,SortName", R.string.sort_added), YEAR("PremiereDate,SortName", R.string.sort_released),
+	SCORE("CommunityRating,SortName", R.string.sort_rating), RANDOM("Random", R.string.sort_random);
+
+	val label get() = tr(text)
 }
 
 enum class RowStyle { LANDSCAPE, POSTER, EPISODE, PERSON, SEASON }
@@ -157,11 +161,11 @@ class Api(private val session: Session, private val cache: File) {
 		val upNext = resume + parseItems(o.optJSONArray("next")).filter { it.seriesId !in started }
 		val latest = o.optJSONArray("latest").objects().map { it.optString("name") to parseItems(it.optJSONArray("items")) }
 		val rows = buildList {
-			add(Row("Seguir viendo", RowStyle.LANDSCAPE, upNext))
-			add(Row("Para dejar de fondo", RowStyle.LANDSCAPE, parseItems(o.optJSONArray("mix")), mix = true))
-			for ((name, items) in latest) add(Row("Novedades en $name", RowStyle.POSTER, items))
-			add(Row("Favoritos", RowStyle.POSTER, parseItems(o.optJSONArray("fav"))))
-			add(Row("Colecciones", RowStyle.POSTER, parseItems(o.optJSONArray("sets"))))
+			add(Row(tr(R.string.continue_watching), RowStyle.LANDSCAPE, upNext))
+			add(Row(tr(R.string.background_row), RowStyle.LANDSCAPE, parseItems(o.optJSONArray("mix")), mix = true))
+			for ((name, items) in latest) add(Row(tr(R.string.latest_in, name), RowStyle.POSTER, items))
+			add(Row(tr(R.string.favorites), RowStyle.POSTER, parseItems(o.optJSONArray("fav"))))
+			add(Row(tr(R.string.collections), RowStyle.POSTER, parseItems(o.optJSONArray("sets"))))
 		}.filter { it.items.isNotEmpty() }
 		return Home(rows, upNext, parseItems(o.optJSONArray("recent")))
 	}
@@ -239,9 +243,9 @@ class Api(private val session: Session, private val cache: File) {
 		fun of(type: String) = found.getCompleted().filter { it.type == type }
 		found.await()
 		listOf(
-			Row("Películas", RowStyle.POSTER, of("Movie")), Row("Series", RowStyle.POSTER, of("Series")),
-			Row("Colecciones", RowStyle.POSTER, of("BoxSet")), Row("Episodios", RowStyle.LANDSCAPE, of("Episode")),
-			Row("Personas", RowStyle.PERSON, people.await().filter { it.primaryTag != null }),
+			Row(tr(R.string.movies), RowStyle.POSTER, of("Movie")), Row(tr(R.string.shows), RowStyle.POSTER, of("Series")),
+			Row(tr(R.string.collections), RowStyle.POSTER, of("BoxSet")), Row(tr(R.string.episodes), RowStyle.LANDSCAPE, of("Episode")),
+			Row(tr(R.string.people), RowStyle.PERSON, people.await().filter { it.primaryTag != null }),
 		).filter { it.items.isNotEmpty() }
 	}
 

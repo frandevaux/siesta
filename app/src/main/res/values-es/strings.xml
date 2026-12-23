@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="recently_added">Agregado recientemente</string>
+	<string name="screen_off_why">Permite que el temporizador apague la tele al terminar.</string>
+
+	<!-- Tabs and home -->
+	<string name="tab_home">Inicio</string>
+	<string name="movies">Películas</string>
+	<string name="shows">Series</string>
+	<string name="collections">Colecciones</string>
+	<string name="tab_search">Buscar</string>
+	<string name="tab_settings">Ajustes</string>
+	<string name="continue_watching">Seguir viendo</string>
+	<string name="background_row">Para dejar de fondo</string>
+	<string name="latest_in">Novedades en %1$s</string>
+	<string name="favorites">Favoritos</string>
+	<string name="episodes">Episodios</string>
+	<string name="people">Personas</string>
+	<string name="time_left">Quedan %1$s</string>
+	<string name="remove_from_row">Quitar de esta fila</string>
+	<string name="view_details">Ver ficha</string>
+
+	<!-- Title pages. Keep season and episode codes short -->
+	<string name="season_code">T%1$d</string>
+	<string name="episode_code">T%1$d E%2$d</string>
+	<string name="season_n">Temporada %1$s</string>
+	<string name="specials">Especiales</string>
+	<string name="show">Serie</string>
+	<string name="hours">%1$d h</string>
+	<string name="hours_minutes">%1$d h %2$d min</string>
+	<string name="minutes">%1$d min</string>
+	<string name="critics">%1$s %2$d %%</string>
+	<string name="play">Reproducir</string>
+	<string name="play_episode">Reproducir %1$s</string>
+	<string name="resume_episode">Continuar %1$s</string>
+	<string name="resume_left">Continuar · quedan %1$s</string>
+	<string name="from_start">Desde el principio</string>
+	<string name="shuffle">Mezclar</string>
+	<string name="watched">Visto</string>
+	<string name="mark_watched">Marcar visto</string>
+	<string name="go_to_show">Ver la serie</string>
+	<string name="favorite">Favorito</string>
+	<string name="unfavorite">Quitar de favoritos</string>
+	<string name="in_library">En tu biblioteca</string>
+	<string name="in_collection">En esta colección</string>
+	<string name="cast">Reparto y equipo</string>
+	<string name="similar">Similares</string>
+
+	<!-- Library and search -->
+	<string name="sort_button">Orden: %1$s</string>
+	<string name="sort_by">Ordenar por</string>
+	<string name="sort_name">Nombre</string>
+	<string name="sort_added">Agregado</string>
+	<string name="sort_released">Estreno</string>
+	<string name="sort_rating">Puntaje</string>
+	<string name="sort_random">Al azar</string>
+	<string name="genre">Género</string>
+	<string name="all_genres">Todos</string>
+	<string name="unwatched">Sin ver</string>
+	<string name="nothing_matches">No hay nada con esos filtros</string>
+	<string name="search_hint">Películas, series, episodios o personas</string>
+	<string name="no_results">Sin resultados para “%1$s”</string>
+
+	<!-- Sign in -->
+	<string name="your_server">Tu servidor Jellyfin</string>
+	<string name="server_help">Escribí la dirección como aparece en el navegador.</string>
+	<string name="connect">Conectar</string>
+	<string name="connecting">Conectando…</string>
+	<string name="no_server">No encontré un servidor Jellyfin en %1$s.</string>
+	<string name="sign_in">Iniciar sesión</string>
+	<string name="sign_in_help">Con tu usuario y contraseña de Jellyfin.</string>
+	<string name="username">Usuario</string>
+	<string name="password">Contraseña</string>
+	<string name="enter">Entrar</string>
+	<string name="entering">Entrando…</string>
+	<string name="use_quick_connect">Usar Quick Connect</string>
+	<string name="use_password">Usar contraseña</string>
+	<string name="change_server">Cambiar servidor</string>
+	<string name="wrong_password">Usuario o contraseña incorrectos.</string>
+	<string name="sign_in_failed">No se pudo entrar: %1$s</string>
+	<string name="quick_connect_help">En otro dispositivo con la sesión iniciada, abrí Usuario → Quick Connect e ingresá este código.</string>
+	<string name="quick_connect_off">Este servidor no tiene Quick Connect activado. Entrá con tu usuario y contraseña.</string>
+	<string name="quick_connect_retry">Quick Connect no respondió (%1$s). Reintentando…</string>
+
+	<!-- Player -->
+	<string name="track_n">Pista %1$d</string>
+	<string name="chapter_n">Capítulo %1$d</string>
+	<string name="next">Siguiente</string>
+	<string name="next_episode">Siguiente episodio</string>
+	<string name="skip_intro">Saltar intro</string>
+	<string name="skip_recap">Saltar resumen</string>
+	<string name="skip_credits">Saltar créditos</string>
+	<string name="skip_ads">Saltar publicidad</string>
+	<string name="subtitles">Subtítulos</string>
+	<string name="off">No</string>
+	<string name="audio">Audio</string>
+	<string name="chapters">Capítulos</string>
+	<string name="more_options">Más opciones</string>
+	<string name="speed">Velocidad</string>
+	<string name="speed_normal">Normal</string>
+	<string name="quality">Calidad</string>
+	<string name="quality_max">Máxima</string>
+	<string name="picture">Imagen</string>
+	<string name="zoom_original">Original</string>
+	<string name="zoom_crop">Llenar recortando</string>
+	<string name="zoom_stretch">Estirar</string>
+	<string name="sync_subtitles">Sincronizar subtítulos</string>
+	<string name="sync_title">Subtítulos: %1$s</string>
+	<string name="sync_none">sin corrección</string>
+	<string name="sync_earlier_half">Mostrar 0,5 s antes</string>
+	<string name="sync_later_half">Mostrar 0,5 s después</string>
+	<string name="sync_earlier_tenth">Mostrar 0,1 s antes</string>
+	<string name="sync_later_tenth">Mostrar 0,1 s después</string>
+	<string name="sync_reset">Volver a cero</string>
+	<string name="subtitle_unavailable">Ese subtítulo no está disponible</string>
+	<string name="sleep_timer">Temporizador</string>
+	<string name="sleep_at_end">Al terminar este</string>
+	<string name="sleep_minutes">%1$d minutos</string>
+	<string name="sleep_soon">El temporizador termina en un minuto</string>
+	<string name="sleep_no_screen">Se va a frenar el video. Para que también se apague la tele, activalo en Ajustes.</string>
+
+	<!-- Settings -->
+	<string name="section_playback">Reproducción</string>
+	<string name="start_subtitles">Subtítulos al empezar</string>
+	<string name="subtitles_off">Apagados</string>
+	<string name="latin_spanish">Español latino</string>
+	<string name="subtitle_size">Tamaño de los subtítulos</string>
+	<string name="size_small">Chico</string>
+	<string name="size_normal">Normal</string>
+	<string name="size_large">Grande</string>
+	<string name="size_huge">Muy grande</string>
+	<string name="intros">Intros y resúmenes</string>
+	<string name="intros_ask">Preguntar</string>
+	<string name="intros_auto">Saltar solo</string>
+	<string name="intros_off">No hacer nada</string>
+	<string name="skip_forward">Adelantar</string>
+	<string name="skip_back">Retroceder</string>
+	<string name="seconds">%1$d s</string>
+	<string name="timer_turns_off">El temporizador apaga la tele</string>
+	<string name="timer_permission">Apretá abajo una vez y después OK para activar</string>
+	<string name="not_allowed">Esta tele no lo permite</string>
+	<string name="max_quality">Calidad máxima</string>
+	<string name="match_rate">Ajustar la tele a los cuadros del video</string>
+	<string name="account">Cuenta</string>
+	<string name="server">Servidor</string>
+	<string name="sign_out">Cerrar sesión</string>
+	<string name="sign_out_ask">¿Cerrar sesión en esta tele?</string>
+	<string name="cancel">Cancelar</string>
+	<string name="version">Versión</string>
+	<string name="yes">Sí</string>
+	<string name="no">No</string>
+
+	<!-- Errors -->
+	<string name="nothing_to_play">No hay nada para reproducir</string>
+	<string name="play_failed">No se pudo reproducir</string>
+	<string name="play_failed_why">No se pudo reproducir: %1$s</string>
+	<string name="open_failed">No se pudo abrir: %1$s</string>
+	<string name="load_failed">No se pudo cargar: %1$s</string>
+	<string name="library_failed">No se pudo cargar la biblioteca</string>
+	<string name="search_failed">No se pudo buscar</string>
+	<string name="save_failed">No se pudo guardar</string>
+	<string name="no_connection">No se pudo conectar con el servidor</string>
+	<string name="server_answered">el servidor respondió %1$s</string>
+	<string name="no_video_file">no hay archivo de video</string>
+	<string name="unsupported">formato no compatible</string>
+</resources>

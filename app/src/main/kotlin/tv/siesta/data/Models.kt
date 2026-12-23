@@ -1,5 +1,6 @@
 package tv.siesta.data
 
+import tv.siesta.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -42,7 +43,7 @@ class Item(
 	val isEpisode get() = type == "Episode"
 	val stableId = id.hashCode().toLong() shl 32 or (type.hashCode().toLong() and 0xffffffffL)
 	val progress get() = if (runtimeMs > 0 && positionMs > 0) (positionMs.toFloat() / runtimeMs).coerceIn(0f, 1f) else 0f
-	val episodeCode get() = if (season != null && episode != null) "T$season E$episode" else null
+	val episodeCode get() = if (season != null && episode != null) tr(R.string.episode_code, season, episode) else null
 	val primary get() = primaryTag?.let { ImageRef(id, "Primary", it) }
 
 	/** Imagen apaisada para tarjetas: el fotograma del episodio o el arte del título. */
@@ -51,7 +52,7 @@ class Item(
 	val poster get() = if (isEpisode) seriesPoster ?: primary else primary ?: seriesPoster
 
 	/** Nombre para una tarjeta suelta: "Temporada 4" sola no dice de qué serie es. */
-	val label get() = if (type == "Season" && seriesName != null) listOfNotNull(episode?.takeIf { it > 0 }?.let { "T$it" }, seriesName).joinToString(" · ") else name
+	val label get() = if (type == "Season" && seriesName != null) listOfNotNull(episode?.takeIf { it > 0 }?.let { tr(R.string.season_code, it) }, seriesName).joinToString(" · ") else name
 
 	override fun equals(other: Any?) = other is Item && other.id == id && other.positionMs == positionMs &&
 		other.played == played && other.primaryTag == primaryTag && other.name == name
@@ -109,7 +110,7 @@ fun parseItem(o: JSONObject): Item {
 		badges = badges(streams),
 		trickplay = parseTrickplay(o),
 		chapters = o.optJSONArray("Chapters").objects().mapIndexed { i, c ->
-			Chapter(c.optString("Name").ifEmpty { "Capítulo ${i + 1}" }, c.optLong("StartPositionTicks") / TICKS_PER_MS)
+			Chapter(c.optString("Name").ifEmpty { tr(R.string.chapter_n, i + 1) }, c.optLong("StartPositionTicks") / TICKS_PER_MS)
 		},
 	)
 }

@@ -22,6 +22,7 @@ class SeasonsTests : FunSpec({
 	}
 	test("la tarjeta de una temporada dice de qué serie es y usa su póster si no tiene") {
 		val season = parseItem(JSONObject("""{"Id":"t","Name":"Season 4","Type":"Season","IndexNumber":4,"SeriesId":"s","SeriesName":"Lost","SeriesPrimaryImageTag":"p"}"""))
+		translate = { _, args -> "T${args[0]}" }
 		season.label shouldBe "T4 · Lost"
 		season.poster shouldBe ImageRef("s", "Primary", "p")
 	}

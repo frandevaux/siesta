@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.content.Context
 import android.widget.TextView
 import android.text.style.ReplacementSpan
@@ -110,13 +112,13 @@ class Hero(context: Context, private val onPick: (() -> Unit)? = null) : LinearL
 		episode.text = code
 		episode.visibility = if (item.isEpisode) VISIBLE else GONE
 		val facts = buildList {
-			if (item.type == "Series") add("Serie")
+			if (item.type == "Series") add(tr(R.string.show))
 			if (item.genres.isNotEmpty()) add(item.genres.take(2).joinToString(", "))
 			item.year?.let { add(it.toString()) }
 			if (item.runtimeMs > 0 && item.type != "Series" && item.type != "BoxSet") add(formatRuntime(item.runtimeMs))
 			item.rating?.let(::add)
 			item.score?.takeIf { it > 0 }?.let { add("★ %.1f".format(it)) }
-			item.critics?.let { add("$TOMATO $it %") }
+			item.critics?.let { add(tr(R.string.critics, TOMATO.toString(), it)) }
 			addAll(item.badges)
 		}.joinToString("  ·  ")
 		meta.text = SpannableString(facts).apply {

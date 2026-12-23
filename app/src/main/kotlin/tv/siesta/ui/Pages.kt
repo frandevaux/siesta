@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
@@ -19,7 +21,7 @@ import tv.siesta.data.pickFeatured
 
 class HomePage(host: MainActivity) : Page(host) {
 	private val hero = Hero(host) { host.open(chosen()) }.also(::addView)
-	// Debajo entra entera la fila "Seguir viendo", con sus textos
+	// Debajo entra entera la fila tr(R.string.continue_watching), con sus textos
 	override val headerHeight = dp(540 - 14) - RowView.heightOf(host, RowStyle.LANDSCAPE)
 	override val header get() = hero
 	private var featured = emptyList<Item>()
@@ -77,7 +79,7 @@ class HomePage(host: MainActivity) : Page(host) {
 				throw e
 			} catch (e: Exception) {
 				if (e is HttpError && e.code == 401) host.sessionExpired()
-				else Toast.makeText(host, "No se pudo conectar con el servidor", Toast.LENGTH_LONG).show()
+				else Toast.makeText(host, tr(R.string.no_connection), Toast.LENGTH_LONG).show()
 			}
 			if (again) { loading = null; refresh() }
 		}
@@ -184,9 +186,9 @@ class HomePage(host: MainActivity) : Page(host) {
 	override fun onItemLong(row: Row, item: Item) {
 		if (!row.mix) return host.open(item)
 		host.choose(item.name, listOf(
-			Option("Mezclar", plain = true) { host.play(item, shuffle = true) },
-			Option("Ver ficha", plain = true) { host.open(item) },
-			Option("Quitar de esta fila", plain = true) { host.app.prefs.removeMix(item.id); host.app.changed() },
+			Option(tr(R.string.shuffle), plain = true) { host.play(item, shuffle = true) },
+			Option(tr(R.string.view_details), plain = true) { host.open(item) },
+			Option(tr(R.string.remove_from_row), plain = true) { host.app.prefs.removeMix(item.id); host.app.changed() },
 		))
 	}
 }
@@ -223,7 +225,7 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 		loading?.cancel()
 		loading = scope.launch {
 			try { load() } catch (e: CancellationException) { throw e } catch (e: Exception) {
-				Toast.makeText(host, "No se pudo cargar: ${e.message}", Toast.LENGTH_LONG).show()
+				Toast.makeText(host, tr(R.string.load_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -247,13 +249,13 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 		buttons()
 		setBackdrop(item.backdrop ?: contents.firstNotNullOfOrNull { it.backdrop })
 		val start = startOf(episodes, next, openAt)
-		val similarRow = Row("Similares", RowStyle.POSTER, if (item.type == "Person" || item.type == "BoxSet") emptyList() else similar.await())
+		val similarRow = Row(tr(R.string.similar), RowStyle.POSTER, if (item.type == "Person" || item.type == "BoxSet") emptyList() else similar.await())
 		setRows(buildList {
 			val seasons = seasons()
 			if (seasons.size > 1) add(Row("", RowStyle.SEASON, seasons, seasons.indexOfFirst { it.season == episodes.getOrNull(start)?.season }.coerceAtLeast(0)))
-			add(Row(if (seasons.size > 1) "" else "Episodios", RowStyle.EPISODE, episodes, start))
-			add(Row(if (item.type == "Person") "En tu biblioteca" else "En esta colección", RowStyle.POSTER, contents))
-			add(Row("Reparto y equipo", RowStyle.PERSON, item.people))
+			add(Row(if (seasons.size > 1) "" else tr(R.string.episodes), RowStyle.EPISODE, episodes, start))
+			add(Row(if (item.type == "Person") tr(R.string.in_library) else tr(R.string.in_collection), RowStyle.POSTER, contents))
+			add(Row(tr(R.string.cast), RowStyle.PERSON, item.people))
 			add(similarRow)
 		}.filter { it.items.isNotEmpty() })
 		// Al volver de un video la fila conserva su lugar, que puede no ser el del próximo episodio
@@ -262,7 +264,7 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 
 	private fun seasons() = episodes.distinctBy { it.season }.map { e ->
 		Item(
-			id = "s${e.season}", type = "SeasonChip", name = if (e.season == 0) "Especiales" else "Temporada ${e.season ?: "?"}",
+			id = "s${e.season}", type = "SeasonChip", name = if (e.season == 0) tr(R.string.specials) else tr(R.string.season_n, e.season ?: "?"),
 			seriesId = null, seriesName = null, season = e.season, episode = null, year = null, runtimeMs = 0, overview = null,
 			genres = emptyList(), rating = null, score = null, critics = null, role = null, primaryTag = null, thumb = null, backdrop = null, logo = null,
 			seriesPrimaryTag = null, positionMs = 0, played = false, favorite = false, people = emptyList(), badges = emptyList(), trickplay = null,
@@ -305,24 +307,24 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 		when (item.type) {
 			"Person" -> Unit
 			"Series" -> pills += Pill(host, next?.let { n ->
-				(if (n.positionMs > 0) "Continuar " else "Reproducir ") + n.episodeCode.orEmpty()
-			}?.trim() ?: "Reproducir") { next?.let { host.play(it) } ?: host.play(item) }
-			"BoxSet", "Season" -> pills += Pill(host, "Reproducir") { host.play(item) }
+				tr(if (n.positionMs > 0) R.string.resume_episode else R.string.play_episode, n.episodeCode.orEmpty()).trim()
+			} ?: tr(R.string.play)) { next?.let { host.play(it) } ?: host.play(item) }
+			"BoxSet", "Season" -> pills += Pill(host, tr(R.string.play)) { host.play(item) }
 			else -> if (item.positionMs > 0) {
-				pills += Pill(host, "Continuar · quedan ${formatRuntime(item.runtimeMs - item.positionMs)}") { host.play(item) }
-				pills += IconPill(host, Icon.RESTART, "Desde el principio") { host.play(item, fromStart = true) }
-			} else pills += Pill(host, "Reproducir") { host.play(item) }
+				pills += Pill(host, tr(R.string.resume_left, formatRuntime(item.runtimeMs - item.positionMs))) { host.play(item) }
+				pills += IconPill(host, Icon.RESTART, tr(R.string.from_start)) { host.play(item, fromStart = true) }
+			} else pills += Pill(host, tr(R.string.play)) { host.play(item) }
 		}
 		// Una temporada dura en pantalla lo que tarda en llegar su serie
 		if (item.type == "Season") return hero.setButtons(*pills.toTypedArray())
-		if (item.type == "Series" || item.type == "BoxSet") pills += IconPill(host, Icon.MIX, "Mezclar") { host.play(item, shuffle = true) }
-		if (item.type != "Person" && item.type != "BoxSet") pills += IconPill(host, Icon.SEEN, if (item.played) "Visto" else "Marcar visto", item.played) { toggle { on ->
+		if (item.type == "Series" || item.type == "BoxSet") pills += IconPill(host, Icon.MIX, tr(R.string.shuffle)) { host.play(item, shuffle = true) }
+		if (item.type != "Person" && item.type != "BoxSet") pills += IconPill(host, Icon.SEEN, if (item.played) tr(R.string.watched) else tr(R.string.mark_watched), item.played) { toggle { on ->
 			api.setPlayed(item.id, on); item.played = on; if (on) item.positionMs = 0
 		} }
-		if (item.isEpisode) item.seriesId?.let { id -> pills += IconPill(host, Icon.SERIES, "Ver la serie") {
+		if (item.isEpisode) item.seriesId?.let { id -> pills += IconPill(host, Icon.SERIES, tr(R.string.go_to_show)) {
 			scope.launch { runCatching { api.item(id) }.onSuccess(host::open) }
 		} }
-		pills += IconPill(host, Icon.HEART, if (item.favorite) "Quitar de favoritos" else "Favorito", item.favorite) { toggle(played = false) { on ->
+		pills += IconPill(host, Icon.HEART, if (item.favorite) tr(R.string.unfavorite) else tr(R.string.favorite), item.favorite) { toggle(played = false) { on ->
 			api.setFavorite(item.id, on); item.favorite = on
 		} }
 		hero.setButtons(*pills.toTypedArray())
@@ -335,7 +337,7 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 				buttons()
 				host.app.changed()
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				Toast.makeText(host, "No se pudo guardar", Toast.LENGTH_SHORT).show()
+				Toast.makeText(host, tr(R.string.save_failed), Toast.LENGTH_SHORT).show()
 			}
 		}
 	}

@@ -1,5 +1,8 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
+import java.util.Locale
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -40,34 +43,36 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 	private fun build() {
 		val focused = (0 until list.childCount).firstOrNull { list.getChildAt(it).isFocused }
 		list.removeAllViews()
-		val languages = listOf("" to "Apagados", LATIN to "Español latino", "es" to "Español", "en" to "Inglés", "pt" to "Portugués", "fr" to "Francés", "it" to "Italiano")
-		section("Reproducción")
-		pick("Subtítulos al empezar", languages, prefs.subtitleLanguage) { prefs.subtitleLanguage = it }
-		pick("Tamaño de los subtítulos", listOf(.8f to "Chico", 1f to "Normal", 1.25f to "Grande", 1.5f to "Muy grande"), prefs.subtitleSize) { prefs.subtitleSize = it }
-		pick("Intros y resúmenes", listOf("ask" to "Preguntar", "auto" to "Saltar solo", "off" to "No hacer nada"), prefs.intros) { prefs.intros = it }
-		pick("Adelantar", listOf(10, 15, 30, 60).map { it to "$it s" }, prefs.forward) { prefs.forward = it }
-		pick("Retroceder", listOf(5, 10, 15, 30).map { it to "$it s" }, prefs.back) { prefs.back = it }
-		toggle("El temporizador apaga la tele", ScreenOff.allowed(host)) { on ->
+		// Android ya sabe cómo se llama cada idioma en el de la tele
+		fun name(code: String) = Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) }
+		val languages = listOf("" to tr(R.string.subtitles_off), "en" to name("en"), LATIN to tr(R.string.latin_spanish)) + listOf("es", "pt", "fr", "it", "de", "ja", "ko").map { it to name(it) }
+		section(tr(R.string.section_playback))
+		pick(tr(R.string.start_subtitles), languages, prefs.subtitleLanguage) { prefs.subtitleLanguage = it }
+		pick(tr(R.string.subtitle_size), listOf(.8f to tr(R.string.size_small), 1f to tr(R.string.size_normal), 1.25f to tr(R.string.size_large), 1.5f to tr(R.string.size_huge)), prefs.subtitleSize) { prefs.subtitleSize = it }
+		pick(tr(R.string.intros), listOf("ask" to tr(R.string.intros_ask), "auto" to tr(R.string.intros_auto), "off" to tr(R.string.intros_off)), prefs.intros) { prefs.intros = it }
+		pick(tr(R.string.skip_forward), listOf(10, 15, 30, 60).map { it to tr(R.string.seconds, it) }, prefs.forward) { prefs.forward = it }
+		pick(tr(R.string.skip_back), listOf(5, 10, 15, 30).map { it to tr(R.string.seconds, it) }, prefs.back) { prefs.back = it }
+		toggle(tr(R.string.timer_turns_off), ScreenOff.allowed(host)) { on ->
 			if (on) runCatching {
 				@Suppress("DEPRECATION") host.startActivityForResult(ScreenOff.request(host), 0)
 				// La pantalla del sistema no muestra dónde está el foco
-				Toast.makeText(host, "Apretá abajo una vez y después OK para activar", Toast.LENGTH_LONG).show()
+				Toast.makeText(host, tr(R.string.timer_permission), Toast.LENGTH_LONG).show()
 			}
-				.onFailure { Toast.makeText(host, "Esta tele no lo permite", Toast.LENGTH_LONG).show() }
+				.onFailure { Toast.makeText(host, tr(R.string.not_allowed), Toast.LENGTH_LONG).show() }
 			else { ScreenOff.revoke(host); postDelayed(::build, 500) }
 		}
-		section("Imagen")
-		pick("Calidad máxima", PlayerActivity.QUALITIES.map { (label, v) -> v to label }, prefs.maxMbps) { prefs.maxMbps = it }
-		toggle("Ajustar la tele a los cuadros del video", prefs.matchRate) { prefs.matchRate = it }
-		section("Cuenta")
-		row("Servidor", host.app.session.server.substringAfter("://")) {}
-		row("Cerrar sesión", "") {
-			host.choose("¿Cerrar sesión en esta tele?", listOf(
-				Option("Cancelar", selected = true) {},
-				Option("Cerrar sesión") { host.scope.launch { host.app.api.signOut(); host.sessionExpired() } },
+		section(tr(R.string.picture))
+		pick(tr(R.string.max_quality), PlayerActivity.QUALITIES.map { (label, v) -> v to label }, prefs.maxMbps) { prefs.maxMbps = it }
+		toggle(tr(R.string.match_rate), prefs.matchRate) { prefs.matchRate = it }
+		section(tr(R.string.account))
+		row(tr(R.string.server), host.app.session.server.substringAfter("://")) {}
+		row(tr(R.string.sign_out), "") {
+			host.choose(tr(R.string.sign_out_ask), listOf(
+				Option(tr(R.string.cancel), selected = true) {},
+				Option(tr(R.string.sign_out)) { host.scope.launch { host.app.api.signOut(); host.sessionExpired() } },
 			))
 		}
-		row("Versión", BuildConfig.VERSION_NAME) {}
+		row(tr(R.string.version), BuildConfig.VERSION_NAME) {}
 		if (focused != null) list.getChildAt(focused).requestFocus()
 	}
 
@@ -79,7 +84,7 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 			host.choose(name, options.map { (v, label) -> Option(label, v == current) { set(v); build() } })
 		}
 
-	private fun toggle(name: String, on: Boolean, set: (Boolean) -> Unit) = row(name, if (on) "Sí" else "No") { set(!on); build() }
+	private fun toggle(name: String, on: Boolean, set: (Boolean) -> Unit) = row(name, tr(if (on) R.string.yes else R.string.no)) { set(!on); build() }
 
 	private fun row(name: String, value: String, action: () -> Unit) {
 		val bg = GradientDrawable().apply { cornerRadius = dp(12f); setColor(0xFF1C1C1E.toInt()) }

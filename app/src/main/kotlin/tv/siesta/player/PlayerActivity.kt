@@ -1,5 +1,7 @@
 package tv.siesta.player
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
@@ -239,7 +241,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	private fun fail(why: String?) {
 		// De fondo, un archivo roto se saltea; si fallan varios seguidos el problema es otro
 		if (ambient && ++failures < 3) return playNext()
-		Toast.makeText(this, "No se pudo reproducir${why?.let { ": $it" }.orEmpty()}", Toast.LENGTH_LONG).show()
+		Toast.makeText(this, why?.let { tr(R.string.play_failed_why, it) } ?: tr(R.string.play_failed), Toast.LENGTH_LONG).show()
 		finish()
 	}
 
@@ -336,11 +338,11 @@ class PlayerActivity : Activity(), Player.Listener {
 			if (s != null && prefs.intros == "auto" && s.type in AUTO) { player.seekTo(s.endMs); return }
 			segmentUntil = if (s == null || (prefs.intros == "off" && s.type in AUTO)) 0 else System.currentTimeMillis() + 8000
 			if (s != null) skip.text = when {
-				s.type == "Outro" && next != null -> "Siguiente episodio"
-				s.type == "Outro" -> "Saltar créditos"
-				s.type == "Recap" -> "Saltar resumen"
-				s.type == "Commercial" -> "Saltar publicidad"
-				else -> "Saltar intro"
+				s.type == "Outro" && next != null -> tr(R.string.next_episode)
+				s.type == "Outro" -> tr(R.string.skip_credits)
+				s.type == "Recap" -> tr(R.string.skip_recap)
+				s.type == "Commercial" -> tr(R.string.skip_ads)
+				else -> tr(R.string.skip_intro)
 			}
 		}
 		val show = segment != null && System.currentTimeMillis() < segmentUntil && controls.visibility != View.VISIBLE
@@ -367,7 +369,7 @@ class PlayerActivity : Activity(), Player.Listener {
 		if (left <= 0) return sleep()
 		if (left < 60_000 && !warned) {
 			warned = true
-			Toast.makeText(this, "El temporizador termina en un minuto", Toast.LENGTH_LONG).show()
+			Toast.makeText(this, tr(R.string.sleep_soon), Toast.LENGTH_LONG).show()
 		}
 		// El último tramo baja el volumen de a poco para no despertar a nadie con el corte
 		player.volume = (left / 20_000f).coerceAtMost(1f)
@@ -381,14 +383,14 @@ class PlayerActivity : Activity(), Player.Listener {
 		finish()
 	}
 
-	private fun pickSleep(): Unit = openPanel("Temporizador", listOf(0 to "No", -1 to "Al terminar este", 30 to "30 minutos", 60 to "60 minutos", 90 to "90 minutos").map { (m, label) ->
-		Option(label, m == sleepMinutes) {
+	private fun pickSleep(): Unit = openPanel(tr(R.string.sleep_timer), listOf(0 to tr(R.string.off), -1 to tr(R.string.sleep_at_end), 30 to null, 60 to null, 90 to null).map { (m, label) ->
+		Option(label ?: tr(R.string.sleep_minutes, m), m == sleepMinutes) {
 			sleepMinutes = m
 			sleepAt = when (m) { 0 -> 0; -1 -> AT_END; else -> SystemClock.elapsedRealtime() + m * 60_000L }
 			warned = false
 			player.volume = 1f
 			updateButtons()
-			if (m != 0 && !ScreenOff.allowed(this)) Toast.makeText(this, "Se va a frenar el video. Para que también se apague la tele, activalo en Ajustes.", Toast.LENGTH_LONG).show()
+			if (m != 0 && !ScreenOff.allowed(this)) Toast.makeText(this, tr(R.string.sleep_no_screen), Toast.LENGTH_LONG).show()
 		}
 	})
 
@@ -403,14 +405,14 @@ class PlayerActivity : Activity(), Player.Listener {
 
 	private fun updateButtons() = controls.setButtons(buildList {
 		val s = stream
-		if (s != null && s.subtitles.isNotEmpty()) add("Subtítulos" to ::pickSubtitle)
-		if (s != null && s.audio.size > 1) add("Audio" to ::pickAudio)
-		if (item?.chapters.orEmpty().size > 1) add("Capítulos" to ::pickChapter)
-		if (ambient || sleepMinutes != 0) add((if (sleepMinutes == 0) "Temporizador" else "✓  Temporizador") to ::pickSleep)
-		if (ambient) add("Siguiente" to ::playNext) else if (next != null) add((if (next?.isEpisode == true) "Siguiente episodio" else "Siguiente") to ::playNext)
+		if (s != null && s.subtitles.isNotEmpty()) add(tr(R.string.subtitles) to ::pickSubtitle)
+		if (s != null && s.audio.size > 1) add(tr(R.string.audio) to ::pickAudio)
+		if (item?.chapters.orEmpty().size > 1) add(tr(R.string.chapters) to ::pickChapter)
+		if (ambient || sleepMinutes != 0) add(((if (sleepMinutes == 0) "" else "✓  ") + tr(R.string.sleep_timer)) to ::pickSleep)
+		if (ambient) add(tr(R.string.next) to ::playNext) else if (next != null) add((if (next?.isEpisode == true) tr(R.string.next_episode) else tr(R.string.next)) to ::playNext)
 	}, ::more)
 
-	private fun pickSubtitle() = openPanel("Subtítulos", listOf(Option("No", subtitleIndex < 0) { setSubtitle(null) }) +
+	private fun pickSubtitle() = openPanel(tr(R.string.subtitles), listOf(Option(tr(R.string.off), subtitleIndex < 0) { setSubtitle(null) }) +
 		stream!!.subtitles.map { t -> Option(t.title, t.index == subtitleIndex) { setSubtitle(t) } })
 
 	private fun setSubtitle(t: Track?) {
@@ -419,10 +421,10 @@ class PlayerActivity : Activity(), Player.Listener {
 		subtitleIndex = t?.index ?: -1
 		subtitleLanguage = t?.spoken
 		if (burned || t?.delivery == "Encode") return restart()
-		if (!player.selectSubtitle(s, t)) Toast.makeText(this, "Ese subtítulo no está disponible", Toast.LENGTH_SHORT).show()
+		if (!player.selectSubtitle(s, t)) Toast.makeText(this, tr(R.string.subtitle_unavailable), Toast.LENGTH_SHORT).show()
 	}
 
-	private fun pickAudio() = openPanel("Audio", stream!!.audio.mapIndexed { n, t ->
+	private fun pickAudio() = openPanel(tr(R.string.audio), stream!!.audio.mapIndexed { n, t ->
 		Option(t.title, t.index == (audioIndex ?: stream!!.defaultAudio)) {
 			audioIndex = t.index
 			audioLanguage = t.spoken
@@ -433,45 +435,45 @@ class PlayerActivity : Activity(), Player.Listener {
 	private fun pickChapter() {
 		val all = item?.chapters.orEmpty()
 		val now = all.indexOfLast { it.startMs <= player.currentPosition }
-		openPanel("Capítulos", all.mapIndexed { i, c -> Option("${clock(c.startMs)}   ${c.name}", i == now) { player.seekTo(c.startMs) } })
+		openPanel(tr(R.string.chapters), all.mapIndexed { i, c -> Option("${clock(c.startMs)}   ${c.name}", i == now) { player.seekTo(c.startMs) } })
 	}
 
-	private fun more() = openPanel("Más opciones", listOfNotNull(
-		Option("Desde el principio", plain = true) { player.seekTo(0) },
-		Option("Temporizador", plain = true, action = ::pickSleep),
+	private fun more() = openPanel(tr(R.string.more_options), listOfNotNull(
+		Option(tr(R.string.from_start), plain = true) { player.seekTo(0) },
+		Option(tr(R.string.sleep_timer), plain = true, action = ::pickSleep),
 		// Los que vienen quemados en la imagen no se pueden correr
 		if (stream?.subtitles?.any { it.index == subtitleIndex && it.delivery != "Encode" } == true)
-			Option("Sincronizar subtítulos", plain = true) { syncSubtitles() } else null,
-		Option("Velocidad", plain = true, action = ::pickSpeed),
-		Option("Calidad", plain = true, action = ::pickQuality),
-		Option("Imagen", plain = true, action = ::pickZoom),
+			Option(tr(R.string.sync_subtitles), plain = true) { syncSubtitles() } else null,
+		Option(tr(R.string.speed), plain = true, action = ::pickSpeed),
+		Option(tr(R.string.quality), plain = true, action = ::pickQuality),
+		Option(tr(R.string.picture), plain = true, action = ::pickZoom),
 	))
 
 	/** Queda abierto para corregir de a poco mirando el resultado. */
 	private fun syncSubtitles(focus: Int = 0): Unit {
-		val now = "%+.1f s".format(shift.ms / 1000f).takeIf { shift.ms != 0L } ?: "sin corrección"
+		val now = "%+.1f s".format(shift.ms / 1000f).takeIf { shift.ms != 0L } ?: tr(R.string.sync_none)
 		fun move(to: Long) {
 			val later = to > shift.ms
 			shift.ms = to
 			// ExoPlayer ya descartó las líneas que adelantó: buscar las vuelve a leer (la misma posición exacta la ignora)
 			if (later && to <= 0) player.seekTo((player.currentPosition - 1).coerceAtLeast(0))
 		}
-		val steps = listOf("Mostrar 0,5 s antes" to -500L, "Mostrar 0,5 s después" to 500L, "Mostrar 0,1 s antes" to -100L, "Mostrar 0,1 s después" to 100L)
-		openPanel("Subtítulos: $now", steps.mapIndexed { i, (label, d) -> Option(label, plain = true, focused = i == focus) { move(shift.ms + d); syncSubtitles(i) } } +
-			Option("Volver a cero", plain = true) { move(0); syncSubtitles() })
+		val steps = listOf(tr(R.string.sync_earlier_half) to -500L, tr(R.string.sync_later_half) to 500L, tr(R.string.sync_earlier_tenth) to -100L, tr(R.string.sync_later_tenth) to 100L)
+		openPanel(tr(R.string.sync_title, now), steps.mapIndexed { i, (label, d) -> Option(label, plain = true, focused = i == focus) { move(shift.ms + d); syncSubtitles(i) } } +
+			Option(tr(R.string.sync_reset), plain = true) { move(0); syncSubtitles() })
 	}
 
-	private fun pickQuality() = openPanel("Calidad", QUALITIES.map { (label, v) ->
+	private fun pickQuality() = openPanel(tr(R.string.quality), QUALITIES.map { (label, v) ->
 		Option(label, v == mbps) { if (v != mbps) { mbps = v; restart(Mode.DIRECT) } }
 	})
 
-	private fun pickZoom() = openPanel("Imagen", listOf(
-		"Original" to AspectRatioFrameLayout.RESIZE_MODE_FIT, "Llenar recortando" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-		"Estirar" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+	private fun pickZoom() = openPanel(tr(R.string.picture), listOf(
+		tr(R.string.zoom_original) to AspectRatioFrameLayout.RESIZE_MODE_FIT, tr(R.string.zoom_crop) to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+		tr(R.string.zoom_stretch) to AspectRatioFrameLayout.RESIZE_MODE_FILL,
 	).map { (label, v) -> Option(label, frame.resizeMode == v) { frame.resizeMode = v; captionsFrame.resizeMode = v } })
 
-	private fun pickSpeed() = openPanel("Velocidad", listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f).map { v ->
-		Option(if (v == 1f) "Normal" else "${v.toString().removeSuffix(".0")}×", v == speed) { speed = v; player.setPlaybackSpeed(v) }
+	private fun pickSpeed() = openPanel(tr(R.string.speed), listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f).map { v ->
+		Option(if (v == 1f) tr(R.string.speed_normal) else "${v.toString().removeSuffix(".0")}×", v == speed) { speed = v; player.setPlaybackSpeed(v) }
 	})
 
 	private fun openPanel(title: String, options: List<Option>) {
@@ -599,7 +601,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	}
 
 	companion object {
-		val QUALITIES = listOf("Máxima" to 200, "40 Mbps" to 40, "20 Mbps" to 20, "10 Mbps" to 10, "6 Mbps" to 6, "3 Mbps" to 3)
+		val QUALITIES get() = listOf(tr(R.string.quality_max) to 200, "40 Mbps" to 40, "20 Mbps" to 20, "10 Mbps" to 10, "6 Mbps" to 6, "3 Mbps" to 3)
 		const val IDS = "ids"
 		const val START = "start"
 		const val AMBIENT = "ambient"

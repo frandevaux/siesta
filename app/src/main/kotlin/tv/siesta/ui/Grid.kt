@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.graphics.Rect
 import android.view.Gravity
 import android.view.KeyEvent
@@ -33,7 +35,7 @@ class GridPage(private val host: MainActivity, private val type: String) : Frame
 	private var unplayed = false
 	private var genres = emptyList<String>()
 	private val filters = LinearLayout(host).apply { clipChildren = false; clipToPadding = false }
-	private val empty = host.label(18f, Fonts.medium, TEXT_2).apply { text = "No hay nada con esos filtros"; visibility = GONE }
+	private val empty = host.label(18f, Fonts.medium, TEXT_2).apply { text = tr(R.string.nothing_matches); visibility = GONE }
 	private var items = emptyList<Item>()
 	private var selected = 0
 	private var offset = 0
@@ -112,7 +114,7 @@ class GridPage(private val host: MainActivity, private val type: String) : Frame
 				if (current) host.backdrop.show(items.firstNotNullOfOrNull { it.backdrop }, true)
 				if (focused) list.post { focusContent() }
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				Toast.makeText(host, "No se pudo cargar la biblioteca", Toast.LENGTH_LONG).show()
+				Toast.makeText(host, tr(R.string.library_failed), Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -124,12 +126,12 @@ class GridPage(private val host: MainActivity, private val type: String) : Frame
 			Pill(host, text) { action() }.apply { textSize = 13f; setPadding(dp(16), 0, dp(16), 0) },
 			LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(10) },
 		)
-		add("Orden: ${sort.label}") { host.choose("Ordenar por", Sort.entries.map { s -> Option(s.label, s == sort) { sort = s; refilter() } }) }
-		add(genre ?: "Género") {
-			host.choose("Género", listOf(Option("Todos", genre == null) { genre = null; refilter() }) +
+		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.map { s -> Option(s.label, s == sort) { sort = s; refilter() } }) }
+		add(genre ?: tr(R.string.genre)) {
+			host.choose(tr(R.string.genre), listOf(Option(tr(R.string.all_genres), genre == null) { genre = null; refilter() }) +
 				genres.map { g -> Option(g, g == genre) { genre = g; refilter() } })
 		}
-		add(if (unplayed) "✓  Sin ver" else "Sin ver") { unplayed = !unplayed; refilter() }
+		add((if (unplayed) "✓  " else "") + tr(R.string.unwatched)) { unplayed = !unplayed; refilter() }
 		if (focused != null) filters.getChildAt(focused).requestFocus()
 	}
 

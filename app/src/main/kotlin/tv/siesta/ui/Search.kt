@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.KeyEvent
@@ -22,7 +24,7 @@ class SearchPage(host: MainActivity) : Page(host) {
 	private var job: Job? = null
 	private val message = host.label(17f, Fonts.medium, TEXT_2)
 	private val input = EditText(host).apply {
-		hint = "Películas, series, episodios o personas"
+		hint = tr(R.string.search_hint)
 		textSize = 19f
 		typeface = Fonts.medium
 		setTextColor(TEXT)
@@ -45,7 +47,7 @@ class SearchPage(host: MainActivity) : Page(host) {
 	private val bar = FrameLayout(host).apply {
 		clipChildren = false
 		addView(input, FrameLayout.LayoutParams(dp(560), dp(48)).apply { leftMargin = dp(RowView.SIDE); topMargin = dp(80) })
-		addView(message, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(RowView.SIDE + 24); topMargin = dp(140) })
+		addView(message, FrameLayout.LayoutParams(-2, dp(28)).apply { leftMargin = dp(RowView.SIDE + 24); topMargin = dp(140) })
 	}
 	override val header = object : Header {
 		override val view: View get() = bar
@@ -68,10 +70,10 @@ class SearchPage(host: MainActivity) : Page(host) {
 			delay(300)
 			try {
 				val found = host.app.api.search(text)
-				message.text = if (found.isEmpty()) "Sin resultados para “$text”" else ""
+				message.text = if (found.isEmpty()) tr(R.string.no_results, text) else ""
 				setRows(found)
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				message.text = "No se pudo buscar"
+				message.text = tr(R.string.search_failed)
 			}
 		}
 	}

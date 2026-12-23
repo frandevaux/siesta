@@ -19,6 +19,7 @@ import okio.Path.Companion.toOkioPath
 import tv.siesta.data.Api
 import tv.siesta.data.Prefs
 import tv.siesta.data.Session
+import tv.siesta.data.translate
 
 class App : Application() {
 	lateinit var session: Session
@@ -35,6 +36,7 @@ class App : Application() {
 
 	override fun onCreate() {
 		super.onCreate()
+		translate = { id, args -> getString(id, *args) }
 		session = Session(this)
 		prefs = Prefs(this)
 		api = Api(session, cacheDir.resolve("json"))

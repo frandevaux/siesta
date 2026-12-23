@@ -1,5 +1,7 @@
 package tv.siesta.ui
 
+import tv.siesta.R
+import tv.siesta.data.tr
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
 import android.view.Gravity
@@ -34,9 +36,9 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 	private val help = host.label(16f, Fonts.regular, TEXT_2, 3).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }
 	private val code = host.label(76f, Fonts.display).apply { letterSpacing = .12f }
 	private val address = field("192.168.1.10:8096", InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_GO) { connect() }
-	private val name = field("Usuario", InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, EditorInfo.IME_ACTION_NEXT) { password.requestFocus() }
+	private val name = field(tr(R.string.username), InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, EditorInfo.IME_ACTION_NEXT) { password.requestFocus() }
 		.apply { setAutofillHints(View.AUTOFILL_HINT_USERNAME) }
-	private val password: EditText = field("Contraseña", InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_GO) { enter() }
+	private val password: EditText = field(tr(R.string.password), InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_GO) { enter() }
 		.apply { setAutofillHints(View.AUTOFILL_HINT_PASSWORD) }
 	private val main = Pill(host, "") { if (step == Step.SERVER) connect() else if (step == Step.CODE) askPassword() else enter() }
 	private val other = Pill(host, "") { if (step == Step.CODE) askServer() else leavePassword() }
@@ -102,7 +104,7 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 	private fun hideKeyboard() = host.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
 
 	private fun askServer(error: String? = null) {
-		show(Step.SERVER, "Tu servidor Jellyfin", error ?: "Escribí la dirección como aparece en el navegador.", "Conectar", null)
+		show(Step.SERVER, tr(R.string.your_server), error ?: tr(R.string.server_help), tr(R.string.connect), null)
 		address.setText(session.server.removePrefix("http://"))
 		address.post { address.requestFocus() }
 	}
@@ -111,7 +113,7 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 		val typed = address.text.toString().trim().trimEnd('/')
 		if (typed.isEmpty()) return
 		val url = if (typed.startsWith("http")) typed else "http://$typed"
-		help.text = "Conectando…"
+		help.text = tr(R.string.connecting)
 		job?.cancel()
 		job = scope.launch {
 			try {
@@ -121,20 +123,20 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 				hideKeyboard()
 				quickConnect()
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				askServer("No encontré un servidor Jellyfin en $typed.")
+				askServer(tr(R.string.no_server, typed))
 			}
 		}
 	}
 
 	private fun askPassword(notice: String? = null) {
-		show(Step.PASSWORD, "Iniciar sesión", notice ?: "Con tu usuario y contraseña de Jellyfin.", "Entrar", if (hasCode) "Usar Quick Connect" else "Cambiar servidor")
+		show(Step.PASSWORD, tr(R.string.sign_in), notice ?: tr(R.string.sign_in_help), tr(R.string.enter), if (hasCode) tr(R.string.use_quick_connect) else tr(R.string.change_server))
 		name.post { name.requestFocus() }
 	}
 
 	private fun enter() {
 		val user = name.text.toString().trim()
 		if (user.isEmpty()) { name.requestFocus(); return }
-		help.text = "Entrando…"
+		help.text = tr(R.string.entering)
 		job?.cancel()
 		job = scope.launch {
 			try {
@@ -142,7 +144,7 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 				hideKeyboard()
 				host.loggedIn()
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				help.text = if (e is HttpError && e.code == 401) "Usuario o contraseña incorrectos." else "No se pudo entrar: ${e.message}"
+				help.text = if (e is HttpError && e.code == 401) tr(R.string.wrong_password) else tr(R.string.sign_in_failed, e.message.orEmpty())
 				password.setText("")
 				password.requestFocus()
 			}
@@ -150,7 +152,7 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 	}
 
 	private fun quickConnect() {
-		show(Step.CODE, "Quick Connect", "En otro dispositivo con la sesión iniciada, abrí Usuario → Quick Connect e ingresá este código.", "Usar contraseña", "Cambiar servidor")
+		show(Step.CODE, "Quick Connect", tr(R.string.quick_connect_help), tr(R.string.use_password), tr(R.string.change_server))
 		code.text = "······"
 		main.requestFocus()
 		job = scope.launch {
@@ -168,8 +170,8 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 						}
 					}
 				} catch (e: CancellationException) { throw e } catch (e: Exception) {
-					if (e is HttpError && e.code == 401) { hasCode = false; askPassword("Este servidor no tiene Quick Connect activado. Entrá con tu usuario y contraseña."); return@launch }
-					help.text = "Quick Connect no respondió (${e.message}). Reintentando…"
+					if (e is HttpError && e.code == 401) { hasCode = false; askPassword(tr(R.string.quick_connect_off)); return@launch }
+					help.text = tr(R.string.quick_connect_retry, e.message.orEmpty())
 					delay(3000)
 				}
 			}
