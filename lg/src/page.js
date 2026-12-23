@@ -56,7 +56,13 @@ export class Hero {
 
 	setDots(count, now) {
 		this.dots.textContent = ''
-		for (let i = 0; i < count; i++) el(i === now ? 'dot now' : 'dot', this.dots)
+		// Un tramo de hasta 7 con el actual al centro; el del borde es más chico si hay más de ese lado
+		const n = Math.min(count, 7)
+		const first = Math.max(0, Math.min(now - 3, count - n))
+		for (let i = first; i < first + n; i++) {
+			const more = (i === first && first > 0) || (i === first + n - 1 && i < count - 1)
+			el(i === now ? 'dot now' : more ? 'dot more' : 'dot', this.dots)
+		}
 		for (const a of this.arrows) a.classList.toggle('off', count < 2)
 	}
 

@@ -114,10 +114,10 @@ export function parseHome(o) {
 	return { upNext, rows }
 }
 
-/** Películas y series al azar con fondo, para el carrusel de Inicio. */
-export const featuredItems = async (unplayed, avoid, limit) => (await get('/Items', {
-	...user(), ...CARD, includeItemTypes: 'Movie,Series', recursive: true, sortBy: 'Random', imageTypes: 'Backdrop', fields: 'Overview,Genres',
-	limit, isPlayed: unplayed ? false : null, excludeItemIds: avoid.length ? avoid.join(',') : null,
+/** Títulos de un tipo al azar con fondo, para el carrusel de Inicio. */
+export const randomTitles = async (type, unplayed) => (await get('/Items', {
+	...user(), ...CARD, includeItemTypes: type, recursive: true, sortBy: 'Random', imageTypes: 'Backdrop', fields: 'Overview,Genres',
+	limit: 60, isPlayed: unplayed ? false : null,
 })).Items || []
 
 let lastHome = null

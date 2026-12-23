@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clock, inOrder, leastSeenFirst, markShown, parseItem, pickFeatured, recent, reshuffle, runtime, shiftLabel } from '../src/models.js'
+import { clock, inOrder, leastSeenFirst, markShown, parseItem, alternate, pickFeatured, recent, reshuffle, runtime, shiftLabel } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
 
@@ -20,17 +20,15 @@ test('mezclas recientes: la última primero, sin repetir y con límite', () => {
 	assert.deepEqual(inOrder([{ Id: 'a' }, { Id: 'b' }], ['b', 'a']).map(i => i.Id), ['b', 'a'])
 })
 
-test('destacados: evita lo mostrado y lo empezado, y afloja de a poco si no alcanzan', async () => {
-	const seen = new Set(['c'])
-	const server = ids => async (unplayed, avoid, limit) => ids.filter(i => !avoid.includes(i) && !(unplayed && seen.has(i))).slice(0, limit).map(Id => ({ Id }))
-	const pick = async (ids, o, n) => (await pickFeatured(server(ids), { busy: new Set(), shown: [], now: [], ...o }, n)).map(i => i.Id)
-	const all = ['a', 'b', 'c', 'd', 'e', 'f']
-	assert.deepEqual(await pick(all, { busy: new Set(['a']), shown: ['b'] }, 3), ['d', 'e', 'f'])
-	assert.deepEqual(await pick(all, { busy: new Set(['a']), shown: ['b'] }, 4), ['d', 'e', 'f', 'c'], 'suma lo ya visto')
-	assert.deepEqual(await pick(all, { shown: all, now: ['a', 'b'] }, 3), ['c', 'd', 'e'], 'repite, pero no la tanda actual')
-	assert.deepEqual(await pick(['a', 'b'], { busy: new Set(['a']), shown: ['a', 'b'], now: ['b'] }, 3), ['b'], 'lo empezado no entra nunca')
-	// Aunque el servidor ignore la lista de exclusión
-	assert.deepEqual((await pickFeatured(async () => [{ Id: 'a' }, { Id: 'b' }], { busy: new Set(['a']), shown: [], now: [] }, 2)).map(i => i.Id), ['b'])
+test('destacados: una película y una serie por vez', () => {
+	assert.deepEqual(alternate([1, 2, 3, 4], [10, 20]), [1, 10, 2, 20, 3, 4])
+	assert.deepEqual(alternate([], [10]), [10])
+	const raw = ids => ids.map(Id => ({ Id }))
+	const pick = (m, s, o, n = 9) => pickFeatured([raw(m), raw(s)], { skip: new Set(), shown: [], ...o }, n).map(i => i.Id).join('')
+	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y']), 'aXbYc')
+	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], { skip: new Set(['X', 'a']) }), 'bYc', 'lo salteado no corta la alternancia')
+	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], { shown: ['a', 'X'] }), 'bYcXa', 'lo ya mostrado va al final, lo más viejo primero')
+	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], {}, 3), 'aXb')
 })
 
 test('destacados: con pocos títulos, cada apertura la encabeza otro', () => {

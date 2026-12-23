@@ -98,18 +98,18 @@ export function reshuffle(items, last, random = Math.random) {
 /** Pone id primero, sin repetirlo. */
 export const recent = (ids, id, limit = 12) => [id, ...ids.filter(i => i !== id)].slice(0, limit)
 
+/** Uno de cada lista por vez; cuando una se acaba, sigue la otra. */
+export const alternate = (a, b) => [].concat(...Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [...a.slice(i, i + 1), ...b.slice(i, i + 1)]))
+
 /**
- * Destacados al azar. ask(soloSinVer, evitar, cantidad) le pregunta al servidor; cada vuelta afloja una condición
- * hasta juntar los que hacen falta. Lo que está en "Seguir viendo" (busy) no entra nunca.
+ * Elige destacados: primero lo que nunca se mostró, una película y una serie por vez; si no alcanza, lo que hace
+ * más que no aparece. Lo que está en skip no entra nunca.
  */
-export async function pickFeatured(ask, { busy, shown, now }, count = 6) {
-	const found = new Map()
-	for (const [unplayed, avoid] of [[true, shown], [false, shown], [false, now], [false, []]]) {
-		const skip = new Set([...busy, ...avoid, ...found.keys()])
-		for (const i of await ask(unplayed, [...skip], count - found.size)) if (!skip.has(i.Id) && found.size < count) found.set(i.Id, i)
-		if (found.size >= count) break
-	}
-	return [...found.values()]
+export function pickFeatured([movies, series], { skip, shown }, count) {
+	const seen = new Set(shown)
+	const rest = [movies, series].map(l => l.filter(i => !skip.has(i.Id)))
+	const [m, s] = rest.map(l => l.filter(i => !seen.has(i.Id)))
+	return [...alternate(m, s), ...leastSeenFirst([].concat(...rest).filter(i => seen.has(i.Id)), shown)].slice(0, count)
 }
 
 /**

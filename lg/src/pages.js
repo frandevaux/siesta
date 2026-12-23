@@ -1,11 +1,13 @@
 import * as api from './api.js'
 import { el, focus, focused, pill, toast } from './dom.js'
-import { openBatch, prepareBatch, spent } from './featured.js'
+import { moreFeatured, openBatch, prepareBatch, remember, spent } from './featured.js'
 import { runtime } from './models.js'
 import { removeMix } from './prefs.js'
 import { Hero, Page } from './page.js'
 
 const AUTO = 10000
+/** Con cuántos títulos por delante el carrusel pide más. */
+const AHEAD = 5
 /** Alto del encabezado de Inicio según la primera fila, que entra completa debajo. Los pósters no llevan texto a la vista. */
 const HEIGHTS = { landscape: 1052 - 386, poster: 600 }
 
@@ -33,6 +35,8 @@ export class HomePage extends Page {
 		if (!items) return false
 		this.featured = items
 		this.index = 0
+		this.complete = false
+		this.extending = null
 		this.before = null
 		this.turned = performance.now()
 		return this.opened = true
@@ -40,6 +44,29 @@ export class HomePage extends Page {
 
 	/** Deja lista la tanda de la próxima apertura. */
 	prepare() { return prepareBatch(this.home.upNext).catch(e => console.warn('No se pudieron pedir los destacados', e)) }
+
+	/** Cerca del final suma más títulos; cuando no quedan, el carrusel da la vuelta. */
+	async extend() {
+		const list = this.featured
+		if (!this.opened || this.complete || this.extending === list || this.index < list.length - AHEAD) return
+		this.extending = list
+		try {
+			// Primero se reserva la próxima apertura, para no gastarla acá
+			if (spent()) await this.prepare()
+			if (this.dead || this.featured !== list) return
+			const more = await moreFeatured(this.home.upNext, list.map(i => i.id))
+			// Si mientras tanto se renovó la tanda, esto ya no va
+			if (this.dead || this.featured !== list || !more) return
+			this.complete = !more.length
+			list.push(...more)
+			this.sync()
+			this.header.setDots(list.length, this.index)
+		} catch (e) {
+			console.warn('No se pudieron sumar destacados', e)
+		} finally {
+			if (this.extending === list) this.extending = null
+		}
+	}
 
 	/** Carrusel nuevo, al volver a la app después de un rato. */
 	async renew() {
@@ -101,6 +128,8 @@ export class HomePage extends Page {
 		header.bind(this.featured[this.index])
 		header.setDots(n, this.index)
 		this.setBackdrop(this.featured[this.index].backdrop)
+		if (d) remember(this.featured[this.index].id)
+		this.extend()
 	}
 
 	/** Sin destacados (biblioteca vacía o sin fondos) se arranca en la primera fila. */

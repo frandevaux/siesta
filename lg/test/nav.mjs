@@ -82,6 +82,6 @@ try {
 	const waiting = await page.evaluate(() => JSON.parse(localStorage.getItem('featured')).next.map(i => i.Id))
 	await page.reload(); await until(() => window.host && host.home && host.home.featured.length)
 	const now = await page.evaluate(() => host.home.featured.map(i => i.id))
-	check('otra apertura muestra la tanda que estaba esperando', now.length > 1 && now.every(i => waiting.includes(i)), `${waiting} / ${now}`)
+	check('otra apertura muestra la tanda que estaba esperando', now.length > 1 && now.slice(0, 2).every(i => waiting.includes(i)), `${waiting} / ${now}`)
 } catch (e) { fail(e) }
 await end()
