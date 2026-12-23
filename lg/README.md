@@ -40,7 +40,7 @@ La sesión de Developer Mode **vence**. Si no la renovás desde esa app, la tele
 ## Diferencias con Google TV
 
 - El video lo decodifica la tele: TrueHD, FLAC y, donde LG no lo soporta, DTS los convierte el servidor.
-- Los subtítulos ASS se ven como texto simple, sin efectos. Los PGS y los de DVD los incrusta el servidor, que para eso recodifica el video.
+- Los subtítulos ASS se ven como texto simple, sin efectos. Los PGS y los de DVD los incrusta el servidor, que para eso recodifica el video: quedan en la imagen y no se corren al abrir los controles.
 - El temporizador frena el video y sale del reproductor, pero no apaga la tele: LG no publica ninguna API para eso.
 - No hay fila de Siesta en el inicio de la tele: LG no ofrece una forma pública de agregarla.
 - No está el ajuste de la frecuencia de la pantalla.
@@ -87,6 +87,8 @@ Las de navegación y reproductor usan el Chrome instalado en la computadora.
 | `npm run e2e:nav` | Ingreso y navegación, contra la [demo pública de Jellyfin](https://demo.jellyfin.org) |
 | `npm run e2e:player` | Reproductor, contra un servidor simulado (necesita ffmpeg) |
 | `npm run e2e:home` | Ingreso con contraseña, carrusel de Inicio, botones y tarjetas (necesita ffmpeg) |
+| `npm run e2e:languages` | Idioma de los subtítulos y pistas elegidas a mano (necesita ffmpeg) |
+| `npm run e2e:subtitles` | Que nada tape los subtítulos (necesita ffmpeg) |
 | `npm run e2e:ambient` | Mezclas, temporizador y sincronización de subtítulos (necesita ffmpeg) |
 | `npm run screenshots` | Rehace las capturas de esta página con la demo |
 

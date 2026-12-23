@@ -37,6 +37,7 @@ export class Backdrop {
 	blur(on) { if (on !== this.blurred) { this.blurred = on; this.present() } }
 
 	present() {
+		this.el.parentNode.classList.toggle('soft', this.blurred || !this.art)
 		const glass = this.art && (this.blurred ? this.art.softGlass : this.art.glass)
 		if (glass !== this.glass) {
 			this.glass = glass
@@ -86,8 +87,12 @@ function shade(g, x0, y0, x1, y1, from) {
 async function pane(from, blur) {
 	const c = canvas(SW, SH)
 	const g = c.getContext('2d', { alpha: false })
-	if (blur) g.filter = `blur(${blur}px)`
 	g.drawImage(from, 0, 0, SW, SH)
+	if (blur) {
+		// Encima de la nítida: solo, el desenfoque se mezclaría con negro en los bordes, donde están las pestañas
+		g.filter = `blur(${blur}px)`
+		g.drawImage(from, 0, 0, SW, SH)
+	}
 	g.filter = 'none'
 	g.fillStyle = 'rgba(255,255,255,.18)'
 	g.fillRect(0, 0, SW, SH)

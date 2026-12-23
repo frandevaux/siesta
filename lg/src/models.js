@@ -131,13 +131,3 @@ export const inOrder = (list, ids) => list.slice().sort((a, b) => ids.indexOf(a.
 
 /** Corrección de subtítulos para mostrar: "+0,5 s". */
 export const shiftLabel = ms => (ms ? `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(1).replace('.', ',')} s` : 'sin corrección')
-
-const LANGUAGES = {
-	spa: 'es', esp: 'es', eng: 'en', por: 'pt', fre: 'fr', fra: 'fr', ita: 'it', ger: 'de', deu: 'de', jpn: 'ja', kor: 'ko',
-}
-
-/** El servidor informa el idioma con dos o tres letras según el archivo. */
-export function sameLanguage(a, b) {
-	const norm = s => { const l = (s || '').toLowerCase().split('-')[0]; return LANGUAGES[l] || l }
-	return !!a && norm(a) === norm(b)
-}

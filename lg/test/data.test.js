@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clock, inOrder, leastSeenFirst, markShown, parseItem, pickFeatured, recent, reshuffle, runtime, sameLanguage, shiftLabel } from '../src/models.js'
+import { clock, inOrder, leastSeenFirst, markShown, parseItem, pickFeatured, recent, reshuffle, runtime, shiftLabel } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
 
@@ -52,13 +52,6 @@ test('corrección de subtítulos', () => {
 	assert.equal(shiftLabel(0), 'sin corrección')
 	assert.equal(shiftLabel(500), '+0,5 s')
 	assert.equal(shiftLabel(-100), '−0,1 s')
-})
-
-test('idiomas de dos y tres letras', () => {
-	assert.ok(sameLanguage('spa', 'es'))
-	assert.ok(sameLanguage('es-419', 'es'))
-	assert.ok(!sameLanguage('eng', 'es'))
-	assert.ok(!sameLanguage(null, null))
 })
 
 test('tiempos', () => {

@@ -1,5 +1,6 @@
 import { signOut } from './api.js'
 import { appear, el, focus, focused } from './dom.js'
+import { LATIN } from './languages.js'
 import { prefs, session } from './prefs.js'
 
 export const QUALITIES = [['Máxima', 200], ['40 Mbps', 40], ['20 Mbps', 20], ['10 Mbps', 10], ['6 Mbps', 6], ['3 Mbps', 3]]
@@ -19,7 +20,7 @@ export class SettingsPage {
 		this.list.textContent = ''
 		this.rows = []
 		this.section('Reproducción')
-		this.pick('Subtítulos al empezar', 'subtitleLanguage', [['Apagados', ''], ['Español', 'es'], ['Inglés', 'en'], ['Portugués', 'pt'], ['Francés', 'fr'], ['Italiano', 'it']])
+		this.pick('Subtítulos al empezar', 'subtitleLanguage', [['Apagados', ''], ['Español latino', LATIN], ['Español', 'es'], ['Inglés', 'en'], ['Portugués', 'pt'], ['Francés', 'fr'], ['Italiano', 'it']])
 		this.pick('Tamaño de los subtítulos', 'subtitleSize', [['Chico', .8], ['Normal', 1], ['Grande', 1.25], ['Muy grande', 1.5]])
 		this.pick('Intros y resúmenes', 'intros', [['Preguntar', 'ask'], ['Saltar solo', 'auto'], ['No hacer nada', 'off']])
 		this.pick('Adelantar', 'forward', seconds([10, 15, 30, 60]))
