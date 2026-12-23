@@ -174,8 +174,11 @@ try {
 	const [fill, rail] = await colors([[box[0] + 20, box[2]], [box[1] - 20, box[2]]])
 	check('sobre una imagen blanca se distingue lo visto', fill[0] > 245 && rail[0] < 185, `${fill} / ${rail}`)
 	await shot('5-barra')
+	check('al bajar en Inicio el vidrio es el del fondo desenfocado', await page.evaluate(() => { const { art, glass } = host.backdrop; return glass === art.softGlass && glass !== art.glass }))
 	await key('Escape'); await key('ArrowUp'); await key('ArrowRight'); await until(() => document.querySelector('.grid .card')); await page.waitForTimeout(1200)
 	check('los filtros llevan vidrio alineado', await page.evaluate(() => [...document.querySelectorAll('.filters .pill')].every(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return /^url/.test(s.backgroundImage) && s.backgroundPosition === `${-Math.round(r.left)}px ${-Math.round(r.top)}px` })))
+	g = await frosted('.filters .pill')
+	check('los filtros muestran el fondo desenfocado que tienen detrás', g.count === 3 && g.worst < 8, JSON.stringify(g))
 	await shot('6-filtros')
 
 	// Cierre de sesión y servidor sin Quick Connect

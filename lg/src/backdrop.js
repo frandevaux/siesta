@@ -5,8 +5,8 @@ const W = 1920, H = 1080, SW = 192, SH = 108
 
 /**
  * Fondo a pantalla completa, único para toda la app. Cada imagen se prepara una vez en dos versiones con los
- * degradados ya incluidos (nítida y desenfocada), así en reposo se compone una sola capa. Una tercera, chica, es el
- * vidrio esmerilado de los botones: hace lo mismo que backdrop-filter sin su costo por cuadro.
+ * degradados ya incluidos (nítida y desenfocada), así en reposo se compone una sola capa. Cada una tiene su
+ * vidrio esmerilado, chico, para los botones: hace lo mismo que backdrop-filter sin su costo por cuadro.
  */
 export class Backdrop {
 	constructor(parent) {
@@ -37,7 +37,7 @@ export class Backdrop {
 	blur(on) { if (on !== this.blurred) { this.blurred = on; this.present() } }
 
 	present() {
-		const glass = this.art && this.art.glass
+		const glass = this.art && (this.blurred ? this.art.softGlass : this.art.glass)
 		if (glass !== this.glass) {
 			this.glass = glass
 			this.el.parentNode.style.setProperty('--glass', glass ? `url(${glass.src})` : 'none')
@@ -82,6 +82,22 @@ function shade(g, x0, y0, x1, y1, from) {
 	g.fillRect(0, 0, W, H)
 }
 
+/** Vidrio de los botones: el mismo fondo que tienen detrás, desenfocado y con un velo blanco. */
+async function pane(from, blur) {
+	const c = canvas(SW, SH)
+	const g = c.getContext('2d', { alpha: false })
+	if (blur) g.filter = `blur(${blur}px)`
+	g.drawImage(from, 0, 0, SW, SH)
+	g.filter = 'none'
+	g.fillStyle = 'rgba(255,255,255,.18)'
+	g.fillRect(0, 0, SW, SH)
+	const img = new Image()
+	img.src = c.toDataURL()
+	// Decodificada de antemano, para que el botón no parpadee al cambiar
+	await img.decode().catch(() => {})
+	return img
+}
+
 function load(ref) {
 	return new Promise((done, fail) => {
 		const img = new Image()
@@ -101,18 +117,8 @@ function load(ref) {
 			s.translate(-20, -11)
 			cover(s, img, SW + 40, SH + 22)
 
-			const pane = canvas(SW, SH)
-			const p = pane.getContext('2d', { alpha: false })
-			p.filter = 'blur(5px)'
-			p.drawImage(sharp, 0, 0, SW, SH)
-			p.filter = 'none'
-			p.fillStyle = 'rgba(255,255,255,.18)'
-			p.fillRect(0, 0, SW, SH)
-			const glass = new Image()
-			glass.src = pane.toDataURL()
-			// Decodificada de antemano, para que el botón no parpadee al cambiar
-			await glass.decode().catch(() => {})
-			done({ sharp, soft, glass })
+			const [glass, softGlass] = await Promise.all([pane(sharp, 5), pane(soft, 0)])
+			done({ sharp, soft, glass, softGlass })
 		}
 		img.src = image(ref, W, H)
 	})

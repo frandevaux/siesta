@@ -141,6 +141,8 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .player video { object-fit: contain }
 .hidden { display: none !important }
 .subs { position: absolute; left: 160px; right: 160px; top: 60px; bottom: 76px; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-weight: 600; line-height: 1.18; letter-spacing: -.005em; color: #fff; pointer-events: none; text-shadow: 0 0 .07em rgba(0, 0, 0, .7), 0 .03em .1em rgba(0, 0, 0, .8), 0 .05em .5em rgba(0, 0, 0, .6) }
+/* 31 % de la altura, como en Google TV: por encima del título, y delante del degradado para que no los apague */
+.subs.raised { bottom: 335px; z-index: 1 }
 .subs .top { order: -1; margin-bottom: auto }
 @keyframes spin { to { transform: rotate(360deg) } }
 .spinner { position: absolute; left: 916px; top: 496px; width: 88px; height: 88px; border: 8px solid rgba(255, 255, 255, .25); border-top-color: #fff; border-radius: 50%; display: none; pointer-events: none }
@@ -160,7 +162,7 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .clock, .left { position: absolute; top: 48px }
 .left { right: 0; color: rgba(245, 245, 247, .7) }
 .clock.paused::after { content: ''; display: inline-block; width: 16px; height: 18px; margin-left: 16px; border: solid #f5f5f7; border-width: 0 6px }
-.preview { position: absolute; left: 0; bottom: 104px; width: 416px; height: 234px; border-radius: 16px; background-repeat: no-repeat; display: none }
+.preview { position: absolute; z-index: 2; left: 0; bottom: 104px; width: 416px; height: 234px; border-radius: 16px; background-repeat: no-repeat; display: none }
 .scrubbing .preview.ready { display: block }
 .controls .buttons { display: flex; margin-top: 16px }
 .skip { position: absolute; right: 72px; bottom: 96px }

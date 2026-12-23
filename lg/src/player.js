@@ -424,6 +424,12 @@ export class Player {
 
 	get visible() { return !this.controls.classList.contains('hidden') }
 
+	/** Con los controles a la vista, los subtítulos se corren por encima del título. */
+	setVisible(on) {
+		this.controls.classList.toggle('hidden', !on)
+		this.subs.classList.toggle('raised', on)
+	}
+
 	drawLine() {
 		const total = this.duration
 		if (total <= 0) return
@@ -445,7 +451,7 @@ export class Player {
 
 	show() {
 		if (!this.visible) {
-			this.controls.classList.remove('hidden')
+			this.setVisible(true)
 			appear(this.controls)
 			this.skip.classList.add('hidden')
 			focus(this.line)
@@ -456,7 +462,7 @@ export class Player {
 
 	hide() {
 		clearTimeout(this.hiding)
-		this.controls.classList.add('hidden')
+		this.setVisible(false)
 		this.setScrubbing(false)
 	}
 
@@ -559,7 +565,7 @@ export class Player {
 	openPanel(title, options) {
 		clearTimeout(this.hiding)
 		this.closePanel()
-		this.controls.classList.add('hidden')
+		this.setVisible(false)
 		this.panel = new Panel(this.el, title, options, () => { this.closePanel(); this.hide() })
 	}
 

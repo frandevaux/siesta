@@ -221,7 +221,20 @@ async function playerSuite() {
 	await page.evaluate(() => { host.player.hide(); host.player.video.pause() }); await page.evaluate(() => host.player.hide())
 	await until(() => !document.querySelector('.toast.show'))
 	await shot('5-subtitulos-sobre-blanco')
-	await page.evaluate(() => { host.player.show() }); await shot('6-botones-sobre-blanco')
+	const gap = () => page.evaluate(() => {
+		const box = s => document.querySelector(s).getBoundingClientRect()
+		const last = [...document.querySelectorAll('.subs p')].pop().getBoundingClientRect()
+		return { under: Math.round(1080 - last.bottom), free: Math.round(box('.names').top - last.bottom), moved: ['.subs', '.subs p', 'video'].some(s => getComputedStyle(document.querySelector(s)).transform !== 'none') }
+	})
+	const low = await gap()
+	await page.evaluate(() => { host.player.show() })
+	const high = await gap()
+	check('con los controles, los subtítulos quedan por encima del título', low.under === 76 && high.under === 335 && high.free >= 0 && !high.moved, JSON.stringify([low, high]))
+	await shot('6-botones-sobre-blanco')
+	await page.evaluate(() => host.player.more())
+	check('al abrir un panel vuelven abajo', (await gap()).under === 76)
+	await key('Escape'); check('al cerrarlo suben con los controles', (await gap()).under === 335)
+	await key('Escape'); check('al ocultar los controles bajan', (await gap()).under === 76, JSON.stringify(await gap()))
 }
 
 try { await (ambient ? ambientSuite() : playerSuite()) } catch (e) { t.fail(e) }
