@@ -6,8 +6,6 @@ Cliente no oficial de [Jellyfin](https://jellyfin.org) para televisores LG con w
 
 > **Experimental.** La 0.4.0 se usó en un televisor LG real; las siguientes se probaron solo en Chrome de escritorio. Más abajo está lo que [falta comprobar](#qué-falta-probar).
 
-> **Hecha con un LLM.** Como la versión de Google TV, la mayor parte se escribió con Claude, bajo la dirección del autor.
-
 ![Inicio](docs/inicio.jpg)
 
 | | | |

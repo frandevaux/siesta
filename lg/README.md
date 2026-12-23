@@ -6,8 +6,6 @@ An unofficial [Jellyfin](https://jellyfin.org) client for LG TVs with webOS. It 
 
 > **Experimental.** Version 0.4.0 was used on a real LG TV; later versions have only been tested in desktop Chrome. See [what still needs testing](#what-still-needs-testing).
 
-> **Made with an LLM.** Like the Google TV version, most of it was written with Claude, directed by the author.
-
 ![Home](docs/inicio.jpg)
 
 | | | |

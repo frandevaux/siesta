@@ -15,8 +15,6 @@ Siesta is an **unofficial** app written in Kotlin with native views, made for de
 
 There is also an [LG TV version](lg/README.md), which is **experimental**: 0.4.0 was used on a real TV, and later versions have only been tested in desktop Chrome.
 
-> **Made with an LLM.** Most of the code, texts and documentation were written with Claude, directed by the author, who uses the app on a Chromecast with Google TV.
-
 | | |
 |---|---|
 | ![Movies grid with sorting and filters](docs/peliculas.jpg) | ![Film page](docs/pelicula.jpg) |

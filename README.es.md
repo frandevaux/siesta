@@ -15,8 +15,6 @@ Siesta es una app **no oficial**, hecha en Kotlin con vistas nativas y pensada p
 
 También hay una [versión para teles LG](lg/README.es.md), **experimental**: la 0.4.0 se usó en una tele real; las siguientes se probaron solo en Chrome de escritorio.
 
-> **Hecha con un LLM.** La mayor parte del código, los textos y la documentación se escribió con Claude, bajo la dirección del autor, que usa la app en un Chromecast con Google TV.
-
 | | |
 |---|---|
 | ![Películas](docs/peliculas.jpg) | ![Ficha de una película](docs/pelicula.jpg) |
