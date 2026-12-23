@@ -96,7 +96,9 @@ abstract class Page(protected val host: MainActivity) : ViewGroup(host), Screen 
 			val vis = if (inside(v) || inside(goal)) VISIBLE else INVISIBLE
 			if (row.visibility != vis) row.visibility = vis
 			// Lo que queda asomado arriba se desvanece en vez de verse cortado
-			row.fade(((bottom - v - dp(24)) / dp(60)).coerceIn(0f, 1f), ((top - v) / dp(24)).coerceIn(0f, 1f))
+			// y abajo no se muestra hasta que entren el título y algo de las imágenes
+			val under = ((height - (top - v) - dp(44)) / dp(24)).coerceIn(0f, 1f)
+			row.fade(((bottom - v - dp(24)) / dp(60)).coerceIn(0f, 1f) * under, ((top - v) / dp(24)).coerceIn(0f, 1f))
 		}
 	}
 

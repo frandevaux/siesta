@@ -23,6 +23,8 @@ class Item(
 	val genres: List<String>,
 	val rating: String?,
 	val score: Double?,
+	/** De 0 a 100; Jellyfin lo toma de Rotten Tomatoes, si tiene el complemento de OMDb. */
+	val critics: Int?,
 	val role: String?,
 	val primaryTag: String?,
 	val thumb: ImageRef?,
@@ -86,6 +88,7 @@ fun parseItem(o: JSONObject): Item {
 		genres = o.optJSONArray("Genres")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
 		rating = o.str("OfficialRating"),
 		score = if (o.has("CommunityRating")) o.optDouble("CommunityRating") else null,
+		critics = o.int("CriticRating"),
 		role = o.str("Role"),
 		primaryTag = tags?.str("Primary") ?: o.str("PrimaryImageTag"),
 		thumb = tags?.str("Thumb")?.let { ImageRef(id, "Thumb", it) } ?: parent("Thumb", "ParentThumbItemId", "ParentThumbImageTag"),

@@ -3,6 +3,7 @@ package tv.siesta.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -197,7 +198,12 @@ class MainActivity : Activity() {
 		}
 	}
 
+	/** Última vez que se tocó el control. */
+	var lastKey = 0L
+		private set
+
 	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+		lastKey = SystemClock.uptimeMillis()
 		panel?.let { p ->
 			if (event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
 				if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {

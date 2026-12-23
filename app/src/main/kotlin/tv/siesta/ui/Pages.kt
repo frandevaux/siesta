@@ -18,7 +18,9 @@ import tv.siesta.data.TvHome
 import tv.siesta.data.pickFeatured
 
 class HomePage(host: MainActivity) : Page(host) {
-	private val hero = Hero(host).also(::addView)
+	private val hero = Hero(host) { host.open(chosen()) }.also(::addView)
+	// Debajo entra entera la fila "Seguir viendo", con sus textos
+	override val headerHeight = dp(540 - 14) - RowView.heightOf(host, RowStyle.LANDSCAPE)
 	override val header get() = hero
 	private var featured = emptyList<Item>()
 	private var shown: Home? = null
@@ -26,6 +28,8 @@ class HomePage(host: MainActivity) : Page(host) {
 	private var loading: Job? = null
 	private var again = false
 	private var lastTurn = 0L
+	/** Título que estaba antes de un cambio automático y cuándo cambió. */
+	private var before: Pair<Item, Long>? = null
 	private var rolling: Job? = null
 	private var rolledAt = 0L
 
@@ -37,7 +41,21 @@ class HomePage(host: MainActivity) : Page(host) {
 			if (shown == null) loading?.join()
 			roll()
 		}
+		// Cambia solo mientras nadie toca el control y el foco está en el carrusel
+		scope.launch {
+			while (true) {
+				delay(500)
+				val now = SystemClock.uptimeMillis()
+				if (featured.size < 2 || !hero.hasFocus() || !hero.hasWindowFocus() || now - maxOf(lastTurn, host.lastKey) < AUTO_MS) continue
+				before = featured[index] to now
+				lastTurn = now
+				turn(1)
+			}
+		}
 	}
+
+	/** Si el título cambió solo justo antes de apretar OK, vale el que se estaba mirando. */
+	private fun chosen() = before?.takeIf { SystemClock.uptimeMillis() - it.second < 700 }?.first ?: featured[index]
 
 	override fun refresh() {
 		// Un cambio durante la carga puede no estar incluido en ella: se repite al terminar
@@ -104,6 +122,7 @@ class HomePage(host: MainActivity) : Page(host) {
 		if (items.isEmpty() || items == featured) return
 		val id = featured.getOrNull(index)?.id
 		featured = items
+		lastTurn = SystemClock.uptimeMillis()
 		index = items.indexOfFirst { it.id == id }.coerceAtLeast(0)
 		turn(0)
 	}
@@ -112,15 +131,9 @@ class HomePage(host: MainActivity) : Page(host) {
 		if (featured.isEmpty()) return
 		index = (index + delta).mod(featured.size)
 		val item = featured[index]
-		if (hero.buttons.childCount == 0) {
-			hero.setButtons(
-				Pill(host, "Reproducir") { host.play(featured[index]) },
-				Pill(host, "Más información") { host.open(featured[index]) },
-			)
-			if (atTop && !host.navFocused) hero.focusButton()
-		}
 		hero.bind(item)
 		hero.setDots(featured.size, index)
+		if (atTop && !host.navFocused && !hero.hasFocus()) hero.focus()
 		setBackdrop(item.backdrop)
 	}
 
@@ -128,8 +141,8 @@ class HomePage(host: MainActivity) : Page(host) {
 		val now = SystemClock.uptimeMillis()
 		if (now - lastTurn < 350) return
 		lastTurn = now
+		before = null
 		turn(delta)
-		hero.focusButton(if (delta > 0) 0 else hero.buttons.childCount - 1)
 	}
 
 	override fun onItem(row: Row, item: Item) = if (row.style == RowStyle.LANDSCAPE) host.play(item, shuffle = row.mix) else host.open(item)
@@ -143,6 +156,8 @@ class HomePage(host: MainActivity) : Page(host) {
 		))
 	}
 }
+
+private const val AUTO_MS = 10_000L
 
 class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 	private val hero = Hero(host).also(::addView)
@@ -202,7 +217,7 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 		Item(
 			id = "s${e.season}", type = "SeasonChip", name = if (e.season == 0) "Especiales" else "Temporada ${e.season ?: "?"}",
 			seriesId = null, seriesName = null, season = e.season, episode = null, year = null, runtimeMs = 0, overview = null,
-			genres = emptyList(), rating = null, score = null, role = null, primaryTag = null, thumb = null, backdrop = null, logo = null,
+			genres = emptyList(), rating = null, score = null, critics = null, role = null, primaryTag = null, thumb = null, backdrop = null, logo = null,
 			seriesPrimaryTag = null, positionMs = 0, played = false, favorite = false, people = emptyList(), badges = emptyList(), trickplay = null,
 		)
 	}

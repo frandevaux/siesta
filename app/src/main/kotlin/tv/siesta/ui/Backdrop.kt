@@ -126,7 +126,7 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 		val c = Canvas(sharp)
 		drawCropped(c, source, W, H)
 		val p = Paint(Paint.DITHER_FLAG)
-		p.shader = ease(0f, 0f, W * .75f, 0f, 0f, .85f)
+		p.shader = ease(0f, 0f, W * .85f, 0f, 0f, .88f)
 		c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
 		p.shader = ease(0f, H.toFloat(), 0f, H * .3f, 0f, .95f)
 		c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)

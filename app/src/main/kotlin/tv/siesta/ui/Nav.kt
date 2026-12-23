@@ -20,7 +20,7 @@ class Nav(context: Context, names: List<String>, private val onSelect: (Int) -> 
 	private val pick = Runnable { onSelect(selected) }
 
 	init {
-		// Android enfoca lo primero que encuentra: sin esto la app arrancaría en las pestañas y no en "Reproducir"
+		// Android enfoca lo primero que encuentra: sin esto la app arrancaría en las pestañas y no en el contenido
 		descendantFocusability = FOCUS_BLOCK_DESCENDANTS
 		setPadding(dp(4), dp(4), dp(4), dp(4))
 		setWillNotDraw(false)

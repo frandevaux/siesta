@@ -26,7 +26,7 @@ También hay una [versión para teles LG](lg/README.md), **experimental**: todav
 
 Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas diferencias](lg/README.md#diferencias-con-google-tv).
 
-- **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver.
+- **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app, con el puntaje de la crítica si tu servidor lo tiene. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver.
 - **Fila en Google TV** con lo que dejaste empezado y lo agregado recientemente, sin abrir la app.
 - **Mezclar**: pone una serie o una colección al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
 - **Temporizador**: frena al terminar el video o a los 30, 60 o 90 minutos. Si le das permiso, también apaga la tele.

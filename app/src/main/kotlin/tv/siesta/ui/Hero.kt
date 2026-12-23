@@ -1,6 +1,11 @@
 package tv.siesta.ui
 
 import android.content.Context
+import android.widget.TextView
+import android.text.style.ReplacementSpan
+import android.text.Spanned
+import android.text.SpannableString
+import android.graphics.Path
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
@@ -16,7 +21,8 @@ import tv.siesta.app
 import tv.siesta.data.Item
 
 /** Bloque principal: logo o título, datos, sinopsis y botones, sobre el fondo. */
-class Hero(context: Context) : LinearLayout(context), Header {
+/** Con [onPick] es un carrusel: no lleva botones, se elige todo el bloque y el indicador muestra el foco. */
+class Hero(context: Context, private val onPick: (() -> Unit)? = null) : LinearLayout(context), Header {
 	override val view: View get() = this
 	private val logo = ImageView(context).apply {
 		adjustViewBounds = true
@@ -26,8 +32,8 @@ class Hero(context: Context) : LinearLayout(context), Header {
 	}
 	private val title = context.label(42f, Fonts.display, lines = 2).apply { letterSpacing = -.02f; setLineSpacing(0f, .95f) }
 	private val episode = context.label(18f, Fonts.semibold)
-	private val meta = context.label(14f, Fonts.medium, TEXT_2)
-	private val overview = context.label(14.5f, Fonts.regular, TEXT_2, 3).apply { setLineSpacing(0f, 1.18f) }
+	private val meta = context.label(14f, Fonts.medium, READING).apply(::shade)
+	private val overview = context.label(14.5f, Fonts.regular, READING, 3).apply { setLineSpacing(0f, 1.18f); shade(this) }
 	val buttons = LinearLayout(context).apply { clipChildren = false; clipToPadding = false }
 	private val dots = Dots(context)
 	private val appear = Spring(1f, 11f, .01f) { v -> alpha = v * dim }
@@ -40,7 +46,7 @@ class Hero(context: Context) : LinearLayout(context), Header {
 		gravity = Gravity.BOTTOM or Gravity.START
 		clipChildren = false
 		clipToPadding = false
-		setPadding(dp(RowView.SIDE), 0, dp(RowView.SIDE), dp(26))
+		setPadding(dp(RowView.SIDE), 0, dp(RowView.SIDE), dp(if (onPick != null) 20 else 26))
 		fun add(v: View, top: Int, width: Int = WRAP_CONTENT, height: Int = WRAP_CONTENT) =
 			addView(v, LayoutParams(width, height).apply { topMargin = dp(top) })
 		add(logo, 0)
@@ -49,8 +55,16 @@ class Hero(context: Context) : LinearLayout(context), Header {
 		add(meta, 12)
 		add(overview, 8, dp(470))
 		add(buttons, 18, LayoutParams.MATCH_PARENT, dp(42))
-		addView(dots, LayoutParams(LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(16); bottomMargin = -dp(10) })
+		addView(dots, LayoutParams(LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(18); bottomMargin = -dp(8) })
 		dots.visibility = GONE
+		onPick?.let { pick ->
+			buttons.visibility = GONE
+			dots.isFocusable = true
+			dots.isFocusableInTouchMode = true
+			dots.defaultFocusHighlightEnabled = false
+			dots.setOnClickListener { pick() }
+			dots.setOnFocusChangeListener { v, _ -> v.invalidate() }
+		}
 	}
 
 	override fun hasOverlappingRendering() = false
@@ -63,7 +77,7 @@ class Hero(context: Context) : LinearLayout(context), Header {
 	}
 
 	fun setDots(count: Int, current: Int) {
-		dots.visibility = if (count > 1) VISIBLE else GONE
+		dots.visibility = if (count > 0) VISIBLE else GONE
 		dots.count = count
 		dots.current = current
 		dots.invalidate()
@@ -78,7 +92,7 @@ class Hero(context: Context) : LinearLayout(context), Header {
 
 	fun focusButton(i: Int = 0) = buttons.getChildAt(i)?.requestFocus() ?: false
 
-	override fun focus() = focusButton()
+	override fun focus() = if (onPick != null) dots.requestFocus() else focusButton()
 
 	override fun move(delta: Int): Boolean {
 		val i = buttons.indexOfChild(buttons.focusedChild ?: return false)
@@ -90,19 +104,25 @@ class Hero(context: Context) : LinearLayout(context), Header {
 			if (shown != null) { appear.snap(0f); appear.to(1f) }
 			shown = item.id
 			bindTitle(item)
+			dots.contentDescription = item.name
 		}
 		val code = listOfNotNull(item.episodeCode, item.name).joinToString(" · ")
 		episode.text = code
 		episode.visibility = if (item.isEpisode) VISIBLE else GONE
-		meta.text = buildList {
+		val facts = buildList {
 			if (item.type == "Series") add("Serie")
 			if (item.genres.isNotEmpty()) add(item.genres.take(2).joinToString(", "))
 			item.year?.let { add(it.toString()) }
 			if (item.runtimeMs > 0 && item.type != "Series" && item.type != "BoxSet") add(formatRuntime(item.runtimeMs))
 			item.rating?.let(::add)
 			item.score?.takeIf { it > 0 }?.let { add("★ %.1f".format(it)) }
+			item.critics?.let { add("$TOMATO $it %") }
 			addAll(item.badges)
 		}.joinToString("  ·  ")
+		meta.text = SpannableString(facts).apply {
+			val at = facts.indexOf(TOMATO)
+			if (at >= 0) setSpan(TomatoSpan(fresh = item.critics!! >= 60), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+		}
 		meta.visibility = if (meta.text.isEmpty()) GONE else VISIBLE
 		overview.text = item.overview.orEmpty().replace(Regex("<[^>]*>"), " ").trim()
 		overview.visibility = if (overview.text.isEmpty()) GONE else VISIBLE
@@ -128,18 +148,53 @@ class Hero(context: Context) : LinearLayout(context), Header {
 		)
 	}
 
+	/** Sobre una imagen clara el degradado no alcanza: una sombra suave separa el texto del fondo. */
+	private fun shade(view: TextView) = view.setShadowLayer(dp(5f), 0f, dp(1f), 0xB3000000.toInt())
+
+	private companion object { const val READING = 0xEBF5F5F7.toInt(); const val TOMATO = '\uFFFC' }
+
+	/** Puntaje de la crítica: tomate rojo si gustó (60 % o más) y verde si no. Dibujo propio, no el logo de Rotten Tomatoes. */
+	private class TomatoSpan(private val fresh: Boolean) : ReplacementSpan() {
+		private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+		private val leaf = Path()
+		override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?) = (paint.textSize * .95f).toInt()
+		override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+			val s = paint.textSize * .9f
+			val cx = x + s / 2
+			val cy = y - s * .36f
+			fill.color = if (fresh) 0xFFFA3C2D.toInt() else 0xFF8FA53A.toInt()
+			canvas.drawOval(cx - s * .48f, cy - s * .4f, cx + s * .48f, cy + s * .44f, fill)
+			fill.color = if (fresh) 0xFF3FA34D.toInt() else 0xFF5B6B2A.toInt()
+			leaf.rewind()
+			val ly = cy - s * .34f
+			for (i in 0 until 10) {
+				val a = Math.PI * i / 5 - Math.PI / 2
+				val r = s * if (i % 2 == 0) .32f else .11f
+				val px = cx + (kotlin.math.cos(a) * r).toFloat()
+				val py = ly + (kotlin.math.sin(a) * r * .6f).toFloat()
+				if (i == 0) leaf.moveTo(px, py) else leaf.lineTo(px, py)
+			}
+			leaf.close()
+			canvas.drawPath(leaf, fill)
+		}
+	}
+
 	private class Dots(context: Context) : View(context) {
 		var count = 0
 		var current = 0
 		private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 		override fun onDraw(canvas: Canvas) {
-			val r = dp(3f)
-			val step = dp(13f)
-			var x = width / 2f - (count - 1) * step / 2
+			if (count < 2) return
+			val d = dp(6f)
+			val gap = dp(7f)
+			// El actual es una barra; se apaga cuando el foco está en otro lado
+			val wide = if (isFocused) dp(26f) else d
+			var x = (width - (count - 1) * (d + gap) - wide) / 2
 			for (i in 0 until count) {
-				paint.color = if (i == current) TEXT else 0x59FFFFFF
-				canvas.drawCircle(x, height / 2f, r, paint)
-				x += step
+				paint.color = if (i != current) 0x59FFFFFF else if (isFocused) TEXT else 0xB3FFFFFF.toInt()
+				val w = if (i == current) wide else d
+				canvas.drawRoundRect(x, 0f, x + w, d, d / 2, d / 2, paint)
+				x += w + gap
 			}
 		}
 	}

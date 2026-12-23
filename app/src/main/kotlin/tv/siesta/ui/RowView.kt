@@ -21,7 +21,7 @@ class RowView(
 ) : ViewGroup(context) {
 	private val spec = CardSpec.of(context, row.style)
 	private val titleView: TextView? = if (row.title.isEmpty()) null else context.label(17f, Fonts.semibold).apply { text = row.title }
-	private val titleH = if (titleView != null) dp(34) else 0
+	private val titleH = if (titleView != null) dp(TITLE) else 0
 	private val side = dp(SIDE)
 	private var offset = 0
 	private var loading = false
@@ -163,5 +163,9 @@ class RowView(
 		})
 	}
 
-	companion object { const val SIDE = 48 }
+	companion object {
+		const val SIDE = 48
+		private const val TITLE = 34
+		fun heightOf(context: Context, style: RowStyle) = context.dp(TITLE) + CardSpec.of(context, style).height
+	}
 }
