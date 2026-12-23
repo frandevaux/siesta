@@ -189,11 +189,16 @@ class Hero(context: Context, private val onPick: (() -> Unit)? = null) : LinearL
 			val gap = dp(7f)
 			// El actual es una barra; se apaga cuando el foco está en otro lado
 			val wide = if (isFocused) dp(26f) else d
-			var x = (width - (count - 1) * (d + gap) - wide) / 2
-			for (i in 0 until count) {
+			// Con muchos se ve un tramo de siete; el del borde, más chico, avisa que hay más
+			val n = minOf(count, 7)
+			val first = (current - n / 2).coerceIn(0, count - n)
+			var x = (width - (n - 1) * (d + gap) - wide) / 2
+			for (i in first until first + n) {
 				paint.color = if (i != current) 0x59FFFFFF else if (isFocused) TEXT else 0xB3FFFFFF.toInt()
 				val w = if (i == current) wide else d
-				canvas.drawRoundRect(x, 0f, x + w, d, d / 2, d / 2, paint)
+				val more = i != current && (i == first && first > 0 || i == first + n - 1 && i < count - 1)
+				val inset = if (more) dp(1.5f) else 0f
+				canvas.drawRoundRect(x + inset, inset, x + w - inset, d - inset, d / 2, d / 2, paint)
 				x += w + gap
 			}
 		}

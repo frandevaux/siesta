@@ -73,9 +73,12 @@ const val FEATURED = 6
  * Lo mostrado, de lo más reciente a lo más viejo. El primero de la tanda es el que más se vio y los demás van al
  * revés: así, en una biblioteca chica, cada vez encabeza el siguiente.
  */
-fun markSeen(seen: List<String>, shown: List<String>) = (shown.take(1) + shown.drop(1).reversed() + (seen - shown.toSet())).take(60)
+fun markSeen(seen: List<String>, shown: List<String>) = (shown.take(1) + shown.drop(1).reversed() + (seen - shown.toSet())).take(300)
 
 /** Elige la próxima tanda del carrusel: primero lo que no se mostró y después lo que hace más que no aparece. */
-fun pickFeatured(candidates: List<Item>, seen: List<String>, skip: Set<String>): List<Item> =
+fun pickFeatured(candidates: List<Item>, seen: List<String>, skip: Set<String>, count: Int = FEATURED): List<Item> =
 	candidates.filter { it.backdrop != null && it.id !in skip }
-		.sortedByDescending { seen.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(FEATURED)
+		.sortedByDescending { seen.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(count)
+
+/** Una de cada una mientras alcance, para que las películas no tapen a las series. */
+fun <T> alternate(a: List<T>, b: List<T>) = List(maxOf(a.size, b.size)) { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }.flatten()
