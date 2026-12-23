@@ -37,7 +37,7 @@ export class Backdrop {
 	blur(on) { if (on !== this.blurred) { this.blurred = on; this.present() } }
 
 	present() {
-		this.el.parentNode.classList.toggle('soft', this.blurred)
+		this.el.parentNode.classList.toggle('soft', this.blurred || !this.art)
 		const glass = this.art && (this.blurred ? this.art.softGlass : this.art.glass)
 		if (glass !== this.glass) {
 			this.glass = glass
