@@ -11,7 +11,8 @@ export const SPECS = {
 	episode: { w: 480, h: 270, gap: 40, height: 454 },
 	poster: { w: 254, h: 380, gap: 40, height: 440 },
 	person: { w: 208, h: 208, gap: 40, height: 296 },
-	season: { w: 256, h: 72, gap: 20, height: 72 },
+	// Texto suelto, centrado en su lugar: inset corre la fila para que el de la primera quede alineado con lo demás
+	season: { w: 236, h: 72, gap: 0, height: 72, inset: 32 },
 }
 const TITLE = 68
 
@@ -20,7 +21,7 @@ const initials = name => { const p = name.split(' ').filter(Boolean); return [p[
 export function card(item, style) {
 	const s = SPECS[style]
 	const e = el(`card ${style} f`)
-	if (style === 'season') { e.textContent = item.name; return e }
+	if (style === 'season') { el('label', e, item.name); return e }
 	const pic = el('pic', e)
 	const ref = style === 'poster' ? item.poster : style === 'person' ? item.primary : item.landscape
 	el('empty', pic, style === 'person' ? initials(item.name) : style === 'poster' ? item.label : '')
@@ -133,7 +134,7 @@ export class RowView {
 	scroll(offset) {
 		this.offset = offset
 		this.render()
-		move(this.strip, SIDE - offset, 0)
+		move(this.strip, SIDE - (this.spec.inset || 0) - offset, 0)
 	}
 
 	/** Mueve la selección. */

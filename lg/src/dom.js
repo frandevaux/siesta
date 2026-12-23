@@ -45,6 +45,28 @@ export function pill(text, onpick) {
 	return e
 }
 
+/** Trazos en una grilla de 24, los mismos que en Google TV. */
+const ICONS = {
+	mix: 'M3,7 H6.5 C11,7 13,17 17.5,17 H21 M3,17 H6.5 C8.1,17 9.3,15.8 10.4,14.1 M13.6,9.9 C14.7,8.2 15.9,7 17.5,7 H21 M18,4 L21,7 L18,10 M18,14 L21,17 L18,20',
+	seen: 'M5,12.5 L10,17.5 L19.5,7',
+	heart: 'M12,20 C5,15.5 3,12 3,8.8 A4.8,4.8 0 0 1 12,6.5 A4.8,4.8 0 0 1 21,8.8 C21,12 19,15.5 12,20 Z',
+	restart: 'M4,12 A8,8 0 1 0 6.6,6.1 L4,8.5 M4,4 V8.5 H8.5',
+	series: 'M3,8 H21 V20 H3 Z M8,3.5 L12,8 L16,3.5',
+}
+
+/** Botón redondo con un ícono: el nombre aparece debajo solo con el foco. Con active se muestra relleno. */
+export function iconPill(icon, label, onpick, active = false) {
+	const e = pill('', onpick)
+	e.classList.add('icon')
+	e.setAttribute('role', 'button')
+	e.setAttribute('aria-label', label)
+	const path = `<path d="${ICONS[icon]}"/>`
+	const full = icon === 'seen' ? `<circle cx="12" cy="12" r="12"/><g transform="translate(12 12) scale(.72) translate(-12 -12)">${path}</g>` : path
+	e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"${active ? ` class="${icon} active"` : ''}>${active ? full : path}</svg>`
+	el('name', e, label)
+	return e
+}
+
 /** Alinea el fondo esmerilado de cada botón con su lugar en pantalla. y = desplazamiento de la página. */
 export function glaze(box, y) {
 	for (const p of box.querySelectorAll('.pill')) {

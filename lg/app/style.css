@@ -40,6 +40,16 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .pill.more { position: relative; width: 68px; min-width: 68px; padding: 0; margin: 0 0 0 auto; flex-shrink: 0 }
 .pill.more::before { content: ''; position: absolute; left: 31px; top: 31px; width: 6px; height: 6px; border-radius: 3px; background: currentColor; box-shadow: -13px 0 currentColor, 13px 0 currentColor }
 
+/* Redondo, con un ícono; el nombre va debajo y solo con el foco */
+.pill.icon { position: relative; width: 84px; min-width: 84px; padding: 0 }
+.icon svg { position: absolute; left: 23px; top: 23px; width: 38px; height: 38px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+.icon svg.heart { fill: currentColor }
+.icon svg.seen circle { fill: currentColor; stroke: none }
+.icon svg.seen path { stroke: #2c2c2e }
+.icon.on svg.seen path { stroke: #fff }
+.icon .name { position: absolute; left: 50%; top: 88px; transform: translateX(-50%); line-height: 32px; font-size: 23px; color: #f5f5f7; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); opacity: 0; transition: opacity .2s; pointer-events: none }
+.icon.on .name { opacity: 1 }
+
 /* Encabezado */
 .hero { position: absolute; left: 0; top: 0; width: 1920px; height: 720px; padding: 0 96px 52px; display: flex; flex-direction: column; justify-content: flex-end; transition: opacity .3s }
 .logo { display: block; max-width: 660px; max-height: 192px }
@@ -98,9 +108,13 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .poster { width: 254px } .poster .pic { height: 380px } .poster.on .pic { transform: scale(1.09) }
 .poster .text { text-align: center; opacity: 0 } .poster.on .text { opacity: 1; transform: translateY(14px) }
 .person { width: 208px } .person .pic { height: 208px; border-radius: 104px } .person .text { text-align: center } .person.on .text { transform: translateY(8px) }
-.season { width: 256px; height: 72px; line-height: 72px; border-radius: 36px; text-align: center; font-size: 26px; font-weight: 600; background: rgba(255, 255, 255, .12); transition: transform .2s ease-out }
-.season.active { background: rgba(255, 255, 255, .3) }
-.season.on { background: #fff; color: #000; transform: scale(1.05) }
+/* Como las pestañas del menú; toda la casilla responde al puntero */
+.season { width: 236px; height: 72px; display: flex; align-items: center; justify-content: center }
+.season .label { position: relative; flex-shrink: 0; height: 60px; line-height: 60px; padding: 0 30px; border-radius: 30px; font-size: 28px; font-weight: 600; white-space: nowrap; color: rgba(245, 245, 247, .7); text-shadow: 0 1px 8px rgba(0, 0, 0, .6); transition: transform .2s ease-out }
+.season.active .label { color: #fff }
+.season.active:not(.on) .label::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 28px; height: 5px; margin-left: -14px; border-radius: 2.5px; background: #fff }
+.season.on { z-index: 1 }
+.season.on .label { background: #fff; color: #000; text-shadow: none; transform: scale(1.05) }
 
 /* Grilla, búsqueda, ajustes, ingreso */
 .filters { position: absolute; left: 96px; top: 156px; display: flex; transition: opacity .25s }
