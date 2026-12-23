@@ -108,7 +108,7 @@ class Card(context: Context, private val spec: CardSpec) : View(context) {
 				}
 			}
 			RowStyle.PERSON -> { line1 = cut(item.name, spec.title); line2 = cut(item.role.orEmpty(), spec.sub) }
-			else -> line1 = cut(item.name, spec.title)
+			else -> line1 = cut(item.label, spec.title)
 		}
 		initials = item.name.split(' ').filter { it.isNotEmpty() }.let { p -> listOfNotNull(p.firstOrNull(), p.drop(1).lastOrNull()) }.joinToString("") { it.take(1) }
 		contentDescription = listOf(line1, line2).filter { it.isNotEmpty() }.joinToString(", ")

@@ -134,9 +134,14 @@ class RowView(
 	}
 
 	fun focusSelected(): Boolean = manager.findViewByPosition(selected)?.requestFocus() ?: run {
-		list.post { manager.findViewByPosition(selected)?.requestFocus() }
+		// Tras un salto largo la tarjeta recién existe en la próxima ubicación
+		afterLayout { manager.findViewByPosition(selected)?.requestFocus() }
 		true
 	}
+
+	private fun afterLayout(action: () -> Unit) = list.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+		override fun onGlobalLayout() { list.viewTreeObserver.removeOnGlobalLayoutListener(this); action() }
+	}).also { list.requestLayout() }
 
 	fun jump(position: Int) {
 		if (row.items.isEmpty()) return
@@ -155,12 +160,7 @@ class RowView(
 		row = next
 		adapter.notifyDataSetChanged()
 		jump(next.items.indexOfFirst { it.id == id }.takeIf { it > 0 } ?: 0)
-		if (hadFocus) list.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-			override fun onGlobalLayout() {
-				list.viewTreeObserver.removeOnGlobalLayoutListener(this)
-				focusSelected()
-			}
-		})
+		if (hadFocus) afterLayout { focusSelected() }
 	}
 
 	companion object {

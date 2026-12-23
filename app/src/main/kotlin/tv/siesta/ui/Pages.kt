@@ -194,6 +194,13 @@ class HomePage(host: MainActivity) : Page(host) {
 private const val AUTO_MS = 10_000L
 private const val AHEAD = 5
 
+/** Desde qué episodio mostrar la fila: el próximo o, si se pidió una [season], el primero sin ver de ella. */
+fun startOf(episodes: List<Item>, next: Item?, season: Int?): Int {
+	val there = episodes.filter { season != null && it.season == season }
+	val e = there.firstOrNull { it.id == next?.id } ?: there.firstOrNull { !it.played } ?: there.firstOrNull() ?: next
+	return episodes.indexOfFirst { it.id == e?.id }.coerceAtLeast(0)
+}
+
 class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 	private val hero = Hero(host).also(::addView)
 	override val header get() = hero
@@ -202,6 +209,8 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 	private var episodes = emptyList<Item>()
 	private var seasonJump: Job? = null
 	private var loading: Job? = null
+	/** Novedades trae temporadas sueltas: se abre la serie completa, parada en esa. */
+	private val openAt = if (item.type == "Season") item.episode else null
 
 	init {
 		hero.bind(item)
@@ -220,10 +229,12 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 	}
 
 	private suspend fun load() {
-		val full = scope.async { api.item(item.id) }
-		val similar = scope.async { runCatching { api.similar(item.id) }.getOrDefault(emptyList()) }
-		val episodesAsync = if (item.type == "Series") scope.async { api.episodes(item.id) } else null
-		val nextAsync = if (item.type == "Series") scope.async { runCatching { api.nextUp(item.id) }.getOrNull() } else null
+		val id = item.seriesId?.takeIf { item.type == "Season" } ?: item.id
+		val series = item.type == "Series" || id != item.id
+		val full = scope.async { api.item(id) }
+		val similar = scope.async { runCatching { api.similar(id) }.getOrDefault(emptyList()) }
+		val episodesAsync = if (series) scope.async { api.episodes(id) } else null
+		val nextAsync = if (series) scope.async { runCatching { api.nextUp(id) }.getOrNull() } else null
 		val contents = when (item.type) {
 			"BoxSet" -> api.children(item.id)
 			"Person" -> api.withPerson(item.id)
@@ -235,7 +246,7 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 		hero.bind(item)
 		buttons()
 		setBackdrop(item.backdrop ?: contents.firstNotNullOfOrNull { it.backdrop })
-		val start = episodes.indexOfFirst { it.id == next?.id }.coerceAtLeast(0)
+		val start = startOf(episodes, next, openAt)
 		val similarRow = Row("Similares", RowStyle.POSTER, if (item.type == "Person" || item.type == "BoxSet") emptyList() else similar.await())
 		setRows(buildList {
 			val seasons = seasons()
@@ -245,7 +256,8 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 			add(Row("Reparto y equipo", RowStyle.PERSON, item.people))
 			add(similarRow)
 		}.filter { it.items.isNotEmpty() })
-		markSeason(start)
+		// Al volver de un video la fila conserva su lugar, que puede no ser el del próximo episodio
+		row(RowStyle.EPISODE)?.let { markSeason(it.selected) }
 	}
 
 	private fun seasons() = episodes.distinctBy { it.season }.map { e ->
@@ -270,15 +282,22 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 			RowStyle.EPISODE -> view.onSelect = ::markSeason
 			RowStyle.SEASON -> view.onSelect = { i ->
 				seasonJump?.cancel()
-				seasonJump = scope.launch {
-					delay(180)
-					val season = view.row.items[i].season
-					view.active = i
-					row(RowStyle.EPISODE)?.jump(episodes.indexOfFirst { it.season == season })
-				}
+				seasonJump = scope.launch { delay(180); showSeason(view) }
 			}
 			else -> Unit
 		}
+	}
+
+	private fun showSeason(chips: RowView) {
+		val season = chips.row.items[chips.selected].season
+		chips.active = chips.selected
+		row(RowStyle.EPISODE)?.jump(episodes.indexOfFirst { it.season == season })
+	}
+
+	override fun onKey(code: Int): Boolean {
+		// Bajar sin esperar a que cambien los episodios: se cambian ya, para no enfocar los de antes
+		if (seasonJump?.isActive == true) { seasonJump?.cancel(); row(RowStyle.SEASON)?.let(::showSeason) }
+		return super.onKey(code)
 	}
 
 	private fun buttons() {
@@ -288,12 +307,14 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 			"Series" -> pills += Pill(host, next?.let { n ->
 				(if (n.positionMs > 0) "Continuar " else "Reproducir ") + n.episodeCode.orEmpty()
 			}?.trim() ?: "Reproducir") { next?.let { host.play(it) } ?: host.play(item) }
-			"BoxSet" -> pills += Pill(host, "Reproducir") { host.play(item) }
+			"BoxSet", "Season" -> pills += Pill(host, "Reproducir") { host.play(item) }
 			else -> if (item.positionMs > 0) {
 				pills += Pill(host, "Continuar · quedan ${formatRuntime(item.runtimeMs - item.positionMs)}") { host.play(item) }
 				pills += Pill(host, "Desde el principio") { host.play(item, fromStart = true) }
 			} else pills += Pill(host, "Reproducir") { host.play(item) }
 		}
+		// Una temporada dura en pantalla lo que tarda en llegar su serie
+		if (item.type == "Season") return hero.setButtons(*pills.toTypedArray())
 		if (item.type == "Series" || item.type == "BoxSet") pills += Pill(host, "Mezclar") { host.play(item, shuffle = true) }
 		if (item.type != "Person" && item.type != "BoxSet") pills += Pill(host, if (item.played) "✓  Visto" else "Marcar visto") { toggle { on ->
 			api.setPlayed(item.id, on); item.played = on; if (on) item.positionMs = 0

@@ -47,8 +47,11 @@ class Item(
 
 	/** Imagen apaisada para tarjetas: el fotograma del episodio o el arte del título. */
 	val landscape get() = if (isEpisode) primary ?: thumb ?: backdrop else thumb ?: backdrop ?: primary
-	val poster get() = if (isEpisode && seriesId != null && seriesPrimaryTag != null)
-		ImageRef(seriesId, "Primary", seriesPrimaryTag) else primary
+	private val seriesPoster get() = seriesPrimaryTag?.let { tag -> seriesId?.let { ImageRef(it, "Primary", tag) } }
+	val poster get() = if (isEpisode) seriesPoster ?: primary else primary ?: seriesPoster
+
+	/** Nombre para una tarjeta suelta: "Temporada 4" sola no dice de qué serie es. */
+	val label get() = if (type == "Season" && seriesName != null) listOfNotNull(episode?.takeIf { it > 0 }?.let { "T$it" }, seriesName).joinToString(" · ") else name
 
 	override fun equals(other: Any?) = other is Item && other.id == id && other.positionMs == positionMs &&
 		other.played == played && other.primaryTag == primaryTag && other.name == name
