@@ -21,15 +21,15 @@ const find = (type, name) => page.evaluate(async ([type, name]) => {
 }, [type, name])
 
 try {
-	check('inicio', await until(() => document.querySelector('.hero .pill') && document.querySelector('.backdrop canvas.in')))
-	// El carrusel es al azar: para la captura se busca siempre el mismo título
-	await page.evaluate(() => { for (let i = 0; i < 6 && !/Living Dead/.test(host.home.featured[host.home.index].name); i++) host.home.turn(1) })
+	check('inicio', await until(() => document.querySelector('.hero.on') && document.querySelector('.backdrop canvas.in'), null, 40000))
+	// El carrusel es al azar: para la captura se busca uno con puntaje de la crítica
+	await page.evaluate(() => { for (let i = 0; i < 6 && !(host.home.featured[host.home.index].critics >= 60); i++) host.home.turn(1) })
 	await shot('inicio')
 	await key('ArrowUp'); await key('ArrowRight'); await until(() => document.querySelector('.grid .card'))
 	await key('ArrowDown'); await key('ArrowRight'); await shot('peliculas')
 	const movie = await find('Movie', 'Llamigos')
 	await page.evaluate(id => { host.top.select(host.top.items.findIndex(i => i.id === id)) }, movie)
-	await key('Enter'); await until(() => document.querySelector('.backdrop canvas.in') && document.querySelectorAll('.row').length)
+	await key('Enter'); await until(() => host.top.rows.length && host.top.item.people.length, null, 40000)
 	await shot('pelicula'); await key('Escape')
 	await page.evaluate(id => host.play({ id, type: 'Movie', positionMs: 40000 }, { shuffle: false }), movie)
 	check('reproductor', await until(() => { const v = document.querySelector('video'); return v && v.currentTime > 41 }))

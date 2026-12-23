@@ -21,6 +21,7 @@ export function parseItem(o) {
 		genres: o.Genres || [],
 		rating: o.OfficialRating || null,
 		score: o.CommunityRating ?? null,
+		critics: o.CriticRating != null ? Math.round(o.CriticRating) : null, // de 0 a 100
 		role: o.Role || null,
 		primary: ref(id, 'Primary', tags.Primary || o.PrimaryImageTag),
 		thumb: ref(id, 'Thumb', tags.Thumb) || ref(o.ParentThumbItemId, 'Thumb', o.ParentThumbImageTag),

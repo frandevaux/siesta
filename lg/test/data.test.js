@@ -68,6 +68,12 @@ test('episodio: código, póster de la serie y fotograma propio', () => {
 	assert.equal(e.landscape.itemId, 'e')
 })
 
+test('puntaje de la crítica: redondeado, el cero vale y sin dato queda vacío', () => {
+	assert.equal(parseItem({ Id: 'a', CriticRating: 59.6 }).critics, 60)
+	assert.equal(parseItem({ Id: 'a', CriticRating: 0 }).critics, 0)
+	assert.equal(parseItem({ Id: 'a' }).critics, null)
+})
+
 test('VTT: tiempos, estilos permitidos y HTML neutralizado', () => {
 	const c = parseVtt('WEBVTT\r\n\r\n1\r\n00:00:01.500 --> 00:00:03.000 line:10%\r\n<i>Hola</i> <img src=x onerror=a()>\r\n1 < 2\r\n\r\n01:02.000 --> 01:03.000\r\nChau')
 	assert.equal(c.length, 2)

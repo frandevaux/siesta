@@ -112,7 +112,7 @@ function load(ref) {
 			const sharp = canvas(W, H)
 			const g = sharp.getContext('2d', { alpha: false })
 			cover(g, img, W, H)
-			shade(g, 0, 0, W * .75, 0, .85)
+			shade(g, 0, 0, W * .85, 0, .88)
 			shade(g, 0, H, 0, H * .3, .95)
 
 			const soft = canvas(SW, SH)

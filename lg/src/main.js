@@ -49,6 +49,8 @@ class Nav {
 const host = {
 	backdrop: new Backdrop(root),
 	pages: [],
+	/** Última vez que se tocó el control o se movió el puntero. */
+	touched: 0,
 	get top() { return this.pages[this.pages.length - 1] },
 	/** Hay algo delante de las pantallas. */
 	get covered() { return !!(this.player || this.panel) },
@@ -209,6 +211,7 @@ function releaseKey() {
 }
 
 addEventListener('keydown', e => {
+	host.touched = performance.now()
 	const k = KEYS[e.keyCode]
 	const input = document.activeElement
 	if (input && input.tagName === 'INPUT') {
@@ -233,6 +236,7 @@ let px = -1, py = -1
 addEventListener('mousemove', e => {
 	// Al desplazarse el contenido el navegador inventa movimientos en el mismo lugar: no cuentan
 	if (e.clientX === px && e.clientY === py) return
+	host.touched = performance.now()
 	px = e.clientX
 	py = e.clientY
 	document.body.classList.add('pointer')
@@ -241,6 +245,7 @@ addEventListener('mousemove', e => {
 	if (f && f !== focused()) f.onpoint ? f.onpoint() : focus(f)
 })
 addEventListener('click', e => {
+	host.touched = performance.now()
 	if (e.target.tagName === 'INPUT') return
 	const f = e.target.closest && e.target.closest('.f')
 	if (f) { f.onpoint ? f.onpoint() : focus(f); if (f.onpick) f.onpick(f.classList.contains('timeline') ? e : undefined) }
@@ -248,6 +253,7 @@ addEventListener('click', e => {
 })
 let wheeled = 0
 addEventListener('wheel', e => {
+	host.touched = performance.now()
 	const now = Date.now()
 	if (!e.deltaY || now - wheeled < 220) return
 	wheeled = now

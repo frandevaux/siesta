@@ -10,7 +10,7 @@ const images = {
 	color: picture("color=black:s=960x540,format=gbrp,geq=r='255*X/W':g='255*(1-X/W)':b='255*Y/H'"),
 }
 const T = 1e7
-const title = n => ({ Id: `m${n}`, Type: n % 4 ? 'Movie' : 'Series', Name: `Título ${n}`, ProductionYear: 2000 + n % 25, RunTimeTicks: 6000 * T, Overview: 'Una sinopsis.', Genres: ['Drama'], BackdropImageTags: ['b'], ImageTags: { Primary: 'p' }, UserData: { Played: n % 5 === 0 } })
+const title = n => ({ Id: `m${n}`, Type: n % 4 ? 'Movie' : 'Series', Name: `Título ${n}`, ProductionYear: 2000 + n % 25, RunTimeTicks: 6000 * T, Overview: 'Una sinopsis.', Genres: ['Drama'], BackdropImageTags: ['b'], ImageTags: { Primary: 'p' }, UserData: { Played: n % 5 === 0 }, ...(n % 3 && { CriticRating: n % 2 ? 87 : 40 }) })
 let size = 120
 const library = () => Array.from({ length: size }, (_, i) => title(i + 1))
 const RESUME = ['m1', 'm2', 'm3']
@@ -99,11 +99,11 @@ try {
 	check('contraseña incorrecta', await until(() => document.querySelector('.login-help').textContent === 'Usuario o contraseña incorrectos.') && await page.evaluate(() => document.querySelector('[type=password]').value === ''), await help())
 	await shot('2-contrasena')
 	await key('Enter'); await page.keyboard.type('secreta-123'); await key('Enter')
-	check('entra', await until(() => document.querySelector('.hero .pill')) && logins.length === 2)
+	check('entra', await until(() => document.querySelector('.hero.on')) && logins.length === 2)
 	check('la contraseña no queda guardada', !(await page.evaluate(() => JSON.stringify(localStorage) + document.documentElement.outerHTML)).includes('secreta-123'))
 
 	// Carrusel
-	check('primera vez: carrusel y foco en Reproducir', (await shown()).length === 6 && await on() === 'Reproducir', await on())
+	check('primera vez: carrusel con el foco', (await shown()).length === 6 && await page.evaluate(() => !!document.querySelector('.hero.on')), await on())
 	await ready()
 	const f = asked[0]
 	check('pide al azar, con fondo y sin ver', f.sortBy === 'Random' && f.imageTypes === 'Backdrop' && f.isPlayed === 'false' && f.includeItemTypes === 'Movie,Series', JSON.stringify(f))
@@ -163,14 +163,78 @@ try {
 	await page.evaluate(() => { host.home.featured[0].id = 'm1'; host.home.sync() })
 	check('un destacado empezado retoma donde quedó', await page.evaluate(() => host.home.featured[0].positionMs) === 1500000)
 
+	// Carrusel sin botones
+	await reopen(); await page.waitForTimeout(400)
+	const at = () => page.evaluate(() => host.home.index)
+	const idle = ms => page.evaluate(ms => { host.touched = host.home.turned = performance.now() - ms }, ms)
+	const dots = () => page.evaluate(() => [...document.querySelectorAll('.dot')].map(e => e.offsetWidth).join())
+	check('sin botones y un solo elemento con foco', await page.evaluate(() => !document.querySelector('.carousel .pill') && document.querySelectorAll('.on').length === 1 && document.querySelector('.on') === host.home.header.el))
+	check('con foco, el punto actual es una barra', await dots() === '52,12,12,12,12,12', await dots())
+	await key('ArrowRight', 1, 400); check('derecha: un toque, un título', await at() === 1 && await dots() === '12,52,12,12,12,12')
+	await key('ArrowLeft', 1, 400); await key('ArrowLeft', 1, 400); check('izquierda, dando la vuelta', await at() === 5)
+	await idle(9000); await page.waitForTimeout(600); check('a los 9 s todavía no cambia solo', await at() === 5)
+	await idle(9900); await until(() => host.home.index === 0, null, 3000)
+	check('a los 10 s pasa solo', await at() === 0)
+	const [prior, first0] = await page.evaluate(() => [host.home.featured[5].id, host.home.featured[0].id])
+	await key('Enter'); check('OK justo después abre el que se estaba mirando', await page.evaluate(() => host.top.item && host.top.item.id) === prior)
+	await idle(20000); await page.waitForTimeout(700)
+	check('con la ficha adelante no pasa', await at() === 0)
+	await key('Escape', 1, 800); await key('Enter')
+	check('OK abre la ficha', await page.evaluate(() => host.top.item && host.top.item.id) === first0); await key('Escape', 1, 400)
+	await key('ArrowUp'); check('sin foco, un punto común', await dots() === '12,12,12,12,12,12', await dots())
+	await idle(20000); await page.waitForTimeout(700); check('con el foco en las pestañas no pasa', await at() === 0)
+	await key('ArrowDown'); await idle(20000)
+	await page.mouse.move(900, 300); await page.mouse.move(905, 305); await page.waitForTimeout(700)
+	check('mover el puntero lo frena', await at() === 0, String(await at()))
+	const spot = await page.locator('.carousel .arrow.next').boundingBox()
+	await page.mouse.click(spot.x + 40, spot.y + 150)
+	check('puntero: la flecha cambia de título sin abrir nada', await at() === 1 && await page.evaluate(() => host.pages.length === 1), String(await at()))
+	await page.mouse.click(900, 300); await page.waitForTimeout(200)
+	check('puntero: clic en el bloque abre la ficha', await page.evaluate(() => host.pages.length === 2 && host.top.item.id === host.home.featured[1].id))
+	await key('Escape', 1, 400)
+	await page.mouse.move(300, 850); await page.mouse.move(310, 860)
+	const onCard = await page.evaluate(() => host.home.section)
+	await page.mouse.move(900, 300); await page.mouse.move(905, 305)
+	check('puntero: de una tarjeta vuelve al carrusel', onCard === 0 && await page.evaluate(() => host.home.section === -1 && !!document.querySelector('.hero.on')))
+
+	// Puntaje de la crítica
+	const score = n => page.evaluate(n => {
+		host.home.header.bind({ ...host.home.featured[0], id: `c${n}`, critics: n, score: 7.2, badges: ['4K'] })
+		const m = document.querySelector('.carousel .meta'), t = m.querySelector('.tomato')
+		return [m.textContent.split('  ·  ').slice(-3).join('|'), t && t.firstChild.getAttribute('fill')].join()
+	}, n)
+	const marks = [await score(60), await score(59), await score(0), await score(null)]
+	check('tomate rojo desde 60, verde por debajo, cero incluido', marks.slice(0, 3).join(' ') === '★ 7,2| 60 %|4K,#fa3c2d ★ 7,2| 59 %|4K,#8fa53a ★ 7,2| 0 %|4K,#8fa53a', marks.join(' '))
+	check('sin dato no muestra nada', !/%/.test(marks[3]) && marks[3].endsWith(','), marks[3])
+
+	// Primera fila entera y filas cortadas
+	const rows = () => page.evaluate(() => host.home.rows.map(r => { const t = [...r.el.querySelectorAll('.line2, .pic')].map(e => e.getBoundingClientRect().bottom); return { end: Math.max(...t), o: Number(getComputedStyle(r.el).opacity) } }))
+	await page.waitForTimeout(500)
+	let r0 = await rows()
+	check('la primera fila entra completa, con sus textos', r0[0].end > 900 && r0[0].end <= 1060 && r0[0].o === 1, JSON.stringify(r0))
+	const tall = await page.evaluate(() => { const h = document.querySelector('.carousel'); return [h.querySelector('.info').getBoundingClientRect().bottom, h.querySelector('.dots').getBoundingClientRect().top, h.getBoundingClientRect().bottom, document.querySelector('.row').getBoundingClientRect().top] })
+	check('textos, indicador y fila no se pisan', tall[0] < tall[1] && tall[1] < tall[2] && tall[2] <= tall[3], tall.join())
+	await page.evaluate(() => { const items = host.home.rows[0].row.items; host.home.show({ rows: [0, 1, 2].map(n => ({ title: `Pósters ${n}`, style: 'poster', items, start: 0 })) }) })
+	await page.waitForTimeout(500); r0 = await rows()
+	check('si la primera es de pósters, también', r0[0].end > 900 && r0[0].end <= 1060 && r0[0].o === 1, JSON.stringify(r0))
+	await page.evaluate(() => host.home.show(host.home.home)); await page.waitForTimeout(300)
+	const peek = await page.evaluate(() => {
+		const p = host.home, { tops } = p
+		const seen = [80, 88, 100, 136, 300].map(space => { p.tops = tops.map(() => 1080 - space); p.scrollTo(0); return Number(p.rows[0].el.style.opacity) })
+		p.tops = tops
+		p.scrollTo(0)
+		return seen.join()
+	})
+	check('una fila que asoma sin lugar para el título no se muestra', peek === '0,0,0.25,1,1', peek)
+
+	// Contraste de los datos y la descripción
+	const text = await page.evaluate(() => ['.carousel .meta', '.carousel .overview'].map(s => { const c = getComputedStyle(document.querySelector(s)); return `${c.color} ${c.textShadow !== 'none'}` }).join())
+	check('datos y descripción al 92 % con sombra', text === 'rgba(245, 245, 247, 0.92) true,rgba(245, 245, 247, 0.92) true', text)
+
 	// Vidrio
 	const solid = async id => { await page.evaluate(id => { host.home.featured = [{ ...host.home.featured[0], id, name: 'Vidrio', backdrop: { itemId: id, type: 'Backdrop', tag: 'b' } }]; host.home.index = 0; host.home.turn(0) }, id); await page.waitForTimeout(1200) }
 	await solid('m7')
-	let g = await frosted('.hero .pill')
-	check('botones de Inicio: se ve el fondo de su lugar', g.count === 1 && g.worst < 14, JSON.stringify(g))
-	await shot('3-vidrio')
 	check('sin backdrop-filter', await page.evaluate(() => [...document.querySelectorAll('*')].every(e => ['none', undefined].includes(getComputedStyle(e).backdropFilter))))
-	check('el botón enfocado sigue blanco', await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.pill.on')); return s.backgroundColor === 'rgb(255, 255, 255)' && s.backgroundImage === 'none' }))
 	// Contraste (WCAG) de cada pestaña contra lo que tiene detrás, sin contar la sombra. Blanco puro es el peor caso posible
 	const readable = async () => {
 		const tabs = await page.evaluate(() => [...document.querySelectorAll('.tab:not(.on)')].map(e => { const r = e.getBoundingClientRect(); return { at: [Math.round(r.left + 22), Math.round(r.top + 30)], alpha: Number((/, ([\d.]+)\)$/.exec(getComputedStyle(e).color.replace(/^rgb\(.*/, ', 1)')) || [])[1]) } }))
@@ -192,10 +256,13 @@ try {
 	const during = await page.evaluate(async () => { host.backdrop.blur(true); await new Promise(r => setTimeout(r, 200)); const s = getComputedStyle(document.querySelector('.nav')); return [s.backgroundImage.slice(0, 20), Number(getComputedStyle(document.querySelector('.nav'), '::before').opacity)] })
 	check('la barra acompaña el fundido del fondo', /cross-fade/.test(during[0]) && during[1] > .01 && during[1] < .5, String(during))
 	await page.evaluate(() => host.backdrop.blur(false)); await page.waitForTimeout(600)
-	await solid('m7'); await key('ArrowRight'); await key('Enter')
+	await solid('m7'); await key('Enter')
 	await until(() => host.pages.length === 2); await page.waitForTimeout(1200)
-	g = await frosted('.page:not([style*="none"]) .hero .pill')
-	check('botones de la ficha', g.count >= 2 && g.worst < 14, JSON.stringify(g))
+	let g = await frosted('.page:not([style*="none"]) .hero .pill')
+	check('botones de la ficha: se ve el fondo de su lugar', g.count >= 2 && g.worst < 14, JSON.stringify(g))
+	check('el botón enfocado sigue blanco', await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.pill.on')); return s.backgroundColor === 'rgb(255, 255, 255)' && s.backgroundImage === 'none' }))
+	check('la ficha también lleva el puntaje de la crítica', /87 %/.test(await page.evaluate(() => host.top.el.querySelector('.meta').textContent)))
+	await shot('3-vidrio')
 	await key('Escape')
 
 	// Tarjetas

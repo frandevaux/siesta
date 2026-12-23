@@ -5,9 +5,21 @@ import { runtime } from './models.js'
 import { removeMix } from './prefs.js'
 import { Hero, Page } from './page.js'
 
+const AUTO = 10000
+/** Alto del encabezado de Inicio según la primera fila, que entra completa debajo. Los pósters no llevan texto a la vista. */
+const HEIGHTS = { landscape: 1052 - 386, poster: 600 }
+
 export class HomePage extends Page {
 	constructor(host) {
-		super(host, new Hero())
+		super(host, new Hero({
+			pick: () => { const it = this.chosen(); if (it) host.open(it) },
+			point: () => { this.point(-1); this.header.focus() },
+			turn: d => this.onEdge(d),
+		}))
+		this.turned = 0
+		/** Título que estaba antes de un cambio automático, y cuándo cambió. */
+		this.before = null
+		this.auto = setInterval(() => this.advance(), 500)
 		this.featured = []
 		this.index = 0
 		this.home = api.cachedHome()
@@ -21,6 +33,8 @@ export class HomePage extends Page {
 		if (!items) return false
 		this.featured = items
 		this.index = 0
+		this.before = null
+		this.turned = performance.now()
 		return this.opened = true
 	}
 
@@ -64,6 +78,7 @@ export class HomePage extends Page {
 
 	show(home) {
 		this.sync()
+		this.header.resize(HEIGHTS[home.rows.length ? home.rows[0].style : 'landscape'])
 		this.setRows(home.rows)
 		this.turn(0)
 		if (this.current && !this.host.covered && !focused()) this.focusContent()
@@ -82,13 +97,7 @@ export class HomePage extends Page {
 		const n = this.featured.length
 		if (!n) return
 		this.index = (this.index + d + n) % n
-		const { header, host } = this
-		if (!header.buttons.children.length) {
-			header.setButtons([
-				pill('Reproducir', () => host.play(this.featured[this.index])),
-				pill('Más información', () => host.open(this.featured[this.index])),
-			])
-		}
+		const { header } = this
 		header.bind(this.featured[this.index])
 		header.setDots(n, this.index)
 		this.setBackdrop(this.featured[this.index].backdrop)
@@ -96,15 +105,34 @@ export class HomePage extends Page {
 
 	/** Sin destacados (biblioteca vacía o sin fondos) se arranca en la primera fila. */
 	focusContent() {
-		if (this.section < 0 && !this.header.buttons.children.length && this.rows.length) { this.go(0); return true }
-		return super.focusContent()
+		if (this.section >= 0 || this.featured.length) return super.focusContent()
+		if (!this.rows.length) return false
+		this.go(0)
+		return true
 	}
 
+	/** Cambia solo, mientras el foco está en el carrusel y nadie toca el control ni mueve el puntero. */
+	advance() {
+		const now = performance.now()
+		const { host } = this
+		if (this.featured.length < 2 || !this.current || host.covered || document.hidden || focused() !== this.header.el) return
+		if (now - Math.max(this.turned, host.touched) < AUTO) return
+		this.before = { item: this.featured[this.index], at: now }
+		this.turned = now
+		this.turn(1)
+	}
+
+	/** Si el título cambió solo justo antes de apretar OK, vale el que se estaba mirando. */
+	chosen() { return this.before && performance.now() - this.before.at < 700 ? this.before.item : this.featured[this.index] }
+
+	destroy() { super.destroy(); clearInterval(this.auto) }
+
 	onEdge(d) {
-		if (Date.now() - (this.turned || 0) < 350) return
-		this.turned = Date.now()
+		const now = performance.now()
+		if (now - this.turned < 350) return
+		this.turned = now
+		this.before = null
 		this.turn(d)
-		this.header.focus(d > 0 ? 0 : this.header.buttons.children.length - 1)
 	}
 
 	onItem(row, item) { row.style === 'landscape' ? this.host.play(item, { shuffle: row.mix }) : this.host.open(item) }

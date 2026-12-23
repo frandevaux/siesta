@@ -5,10 +5,32 @@ import { RowView } from './rows.js'
 
 const GAP = 36
 
-/** Bloque principal: logo o título, datos, sinopsis y botones, sobre el fondo. */
+/** Puntaje de la crítica: tomate rojo si gustó (60 o más) y verde si no. Dibujo propio, no el logo de Rotten Tomatoes. */
+function tomato(fresh) {
+	const NS = 'http://www.w3.org/2000/svg'
+	const svg = document.createElementNS(NS, 'svg')
+	svg.setAttribute('viewBox', '0 0 100 100')
+	svg.setAttribute('class', 'tomato')
+	svg.setAttribute('aria-label', 'Crítica')
+	const draw = (name, attributes) => { const e = svg.appendChild(document.createElementNS(NS, name)); for (const k in attributes) e.setAttribute(k, attributes[k]) }
+	draw('ellipse', { cx: 50, cy: 56, rx: 48, ry: 42, fill: fresh ? '#fa3c2d' : '#8fa53a' })
+	const leaf = Array.from({ length: 10 }, (_, i) => {
+		const a = Math.PI * i / 5 - Math.PI / 2
+		const r = i % 2 ? 11 : 32
+		return `${(50 + Math.cos(a) * r).toFixed(1)},${(20 + Math.sin(a) * r * .6).toFixed(1)}`
+	})
+	draw('polygon', { points: leaf.join(' '), fill: fresh ? '#3fa34d' : '#5b6b2a' })
+	return svg
+}
+
+/**
+ * Bloque principal: logo o título, datos, sinopsis y botones, sobre el fondo.
+ * Con carousel ({ pick, point, turn }) no lleva botones: se elige todo el bloque y el indicador muestra el foco.
+ */
 export class Hero {
-	constructor() {
-		this.el = el('hero')
+	constructor(carousel) {
+		this.carousel = carousel
+		this.el = el(carousel ? 'hero carousel f' : 'hero')
 		this.info = el('info', this.el)
 		this.logo = this.info.appendChild(document.createElement('img'))
 		this.logo.className = 'logo'
@@ -19,11 +41,23 @@ export class Hero {
 		this.buttons = el('buttons', this.el)
 		this.dots = el('dots', this.el)
 		this.height = 720
+		if (!carousel) return
+		this.el.onpick = carousel.pick
+		this.el.onpoint = carousel.point
+		// Flechas para el puntero del Magic Remote, como las de las filas
+		this.arrows = [-1, 1].map(d => {
+			const a = el(`arrow ${d < 0 ? 'prev' : 'next'}`, this.el, d < 0 ? '‹' : '›')
+			a.onclick = e => { e.stopPropagation(); carousel.turn(d) }
+			return a
+		})
 	}
+
+	resize(height) { this.height = height; this.el.style.height = `${height}px` }
 
 	setDots(count, now) {
 		this.dots.textContent = ''
-		if (count > 1) for (let i = 0; i < count; i++) el(i === now ? 'dot now' : 'dot', this.dots)
+		for (let i = 0; i < count; i++) el(i === now ? 'dot now' : 'dot', this.dots)
+		for (const a of this.arrows) a.classList.toggle('off', count < 2)
 	}
 
 	setButtons(pills) {
@@ -36,25 +70,29 @@ export class Hero {
 
 	/** Sin argumento, en la misma posición que antes. */
 	align(y = this.y || 0) { this.y = y; glaze(this.buttons, y) }
-	focus(i = 0) { return focus(this.buttons.children[i]) }
-	move(d) { return step(this.buttons, d) }
+	focus(i = 0) { return focus(this.carousel ? this.el : this.buttons.children[i]) }
+	move(d) { return !this.carousel && step(this.buttons, d) }
 
 	bind(it) {
 		if (this.shown !== it.id) {
 			if (this.shown) appear(this.info)
 			this.shown = it.id
 			this.bindTitle(it)
+			if (this.carousel) this.el.setAttribute('aria-label', it.name)
 		}
 		this.episode.textContent = it.isEpisode ? [it.episodeCode, it.name].filter(Boolean).join(' · ') : ''
-		this.meta.textContent = [
+		const facts = [
 			it.type === 'Series' && 'Serie',
 			it.genres.slice(0, 2).join(', '),
 			it.year,
 			it.runtimeMs > 0 && it.type !== 'Series' && it.type !== 'BoxSet' && runtime(it.runtimeMs),
 			it.rating,
 			it.score > 0 && `★ ${it.score.toFixed(1).replace('.', ',')}`,
+			it.critics != null && [tomato(it.critics >= 60), ` ${it.critics} %`],
 			...it.badges,
-		].filter(Boolean).join('  ·  ')
+		].filter(Boolean)
+		this.meta.textContent = ''
+		facts.forEach((f, i) => this.meta.append(...(i ? ['  ·  '] : []), ...[].concat(f)))
 		this.overview.textContent = (it.overview || '').replace(/<[^>]*>/g, ' ').trim()
 	}
 
@@ -102,8 +140,14 @@ export class Page {
 		move(this.body, 0, -y)
 		this.header.el.style.opacity = Math.max(0, 1 - y / 380)
 		if (this.header.align && y < 380) this.header.align(y)
-		// Lo que queda asomado arriba se desvanece en vez de verse cortado
-		this.rows.forEach((r, i) => { r.el.style.opacity = Math.max(0, Math.min(1, (this.tops[i] + r.height - y - 48) / 120)) })
+		this.rows.forEach((r, i) => {
+			const top = this.tops[i] - y
+			// Lo que queda asomado arriba se desvanece en vez de verse cortado; abajo no se muestra hasta que entren el
+			// título y algo de las imágenes
+			const o = Math.max(0, Math.min(1, (top + r.height - 48) / 120)) * Math.max(0, Math.min(1, (1080 - top - 88) / 48))
+			r.el.style.opacity = o
+			r.el.style.pointerEvents = o ? '' : 'none'
+		})
 		if (this.current) this.host.scrolled(this, y)
 	}
 
