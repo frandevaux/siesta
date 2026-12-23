@@ -13,6 +13,7 @@ import android.widget.Toast
 import kotlinx.coroutines.launch
 import tv.siesta.BuildConfig
 import tv.siesta.app
+import tv.siesta.data.LATIN
 import tv.siesta.player.PlayerActivity
 import tv.siesta.player.ScreenOff
 
@@ -39,7 +40,7 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 	private fun build() {
 		val focused = (0 until list.childCount).firstOrNull { list.getChildAt(it).isFocused }
 		list.removeAllViews()
-		val languages = listOf("" to "Apagados", "es" to "Español", "en" to "Inglés", "pt" to "Portugués", "fr" to "Francés", "it" to "Italiano")
+		val languages = listOf("" to "Apagados", LATIN to "Español latino", "es" to "Español", "en" to "Inglés", "pt" to "Portugués", "fr" to "Francés", "it" to "Italiano")
 		section("Reproducción")
 		pick("Subtítulos al empezar", languages, prefs.subtitleLanguage) { prefs.subtitleLanguage = it }
 		pick("Tamaño de los subtítulos", listOf(.8f to "Chico", 1f to "Normal", 1.25f to "Grande", 1.5f to "Muy grande"), prefs.subtitleSize) { prefs.subtitleSize = it }

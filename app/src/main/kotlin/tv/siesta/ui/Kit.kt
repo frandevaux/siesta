@@ -145,10 +145,10 @@ open class Pill(context: Context, text: String, private val action: (Pill) -> Un
 		invalidate()
 	}
 
-	private companion object {
+	companion object {
 		const val VEIL = 0x2EFFFFFF
 		/** El video no se puede desenfocar: va en otra capa, por debajo de la app. */
-		const val OVER_VIDEO = 0xB35A5A5E.toInt()
+		private const val OVER_VIDEO = 0xB35A5A5E.toInt()
 	}
 }
 

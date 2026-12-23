@@ -19,13 +19,6 @@ class PrefsTests : FunSpec({
 		best(0f) shouldBe null
 		best(17f) shouldBe null
 	}
-	test("reconoce el mismo idioma en dos y tres letras") {
-		sameLanguage("spa", "es") shouldBe true
-		sameLanguage("es-MX", "es") shouldBe true
-		sameLanguage("eng", "es") shouldBe false
-		sameLanguage(null, "es") shouldBe false
-		sameLanguage("", "") shouldBe false
-	}
 	test("el carrusel elige primero lo que no se mostró y después lo más viejo") {
 		fun title(id: String, backdrop: Boolean = true) = parseItem(org.json.JSONObject("""{"Id":"$id","Name":"$id","Type":"Movie"${if (backdrop) ""","BackdropImageTags":["t"]""" else ""}}"""))
 		val all = ('a'..'j').map { title("$it") }

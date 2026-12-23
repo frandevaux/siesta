@@ -47,7 +47,7 @@ import tv.siesta.app
 import tv.siesta.data.DisplayRate
 import tv.siesta.data.Item
 import tv.siesta.data.bestRate
-import tv.siesta.data.sameLanguage
+import tv.siesta.data.inLanguage
 import tv.siesta.data.Mode
 import tv.siesta.data.Segment
 import tv.siesta.data.TICKS_PER_MS
@@ -181,12 +181,12 @@ class PlayerActivity : Activity(), Player.Listener {
 				}
 				val itemAsync = async { item?.takeIf { it.id == id } ?: api.item(id) }
 				var s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
-				// Al pasar de episodio se conserva el idioma elegido
+				// Los subtítulos de Ajustes, o lo que se eligió a mano en el episodio anterior
 				if (item?.id != id) {
-					audioLanguage?.let { l -> audioIndex = s.audio.firstOrNull { sameLanguage(it.language, l) }?.index }
-					subtitleLanguage?.let { l -> subtitleIndex = s.subtitles.filter { sameLanguage(it.language, l) }.let { all -> all.firstOrNull { !it.forced } ?: all.firstOrNull() }?.index ?: -1 }
+					audioIndex = s.audio.inLanguage(audioLanguage)?.index
+					subtitleIndex = s.subtitles.inLanguage(subtitleLanguage)?.index ?: -1
 					val burned = s.subtitles.firstOrNull { it.index == subtitleIndex }?.delivery == "Encode"
-					if (burned || (!s.direct && audioIndex != null)) s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
+					if (burned || (!s.direct && audioIndex != null && audioIndex != s.defaultAudio)) s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
 				}
 				val it = itemAsync.await()
 				item = it
@@ -409,7 +409,7 @@ class PlayerActivity : Activity(), Player.Listener {
 		val s = stream ?: return
 		val burned = s.subtitles.firstOrNull { it.index == subtitleIndex }?.delivery == "Encode"
 		subtitleIndex = t?.index ?: -1
-		subtitleLanguage = t?.language
+		subtitleLanguage = t?.spoken
 		if (burned || t?.delivery == "Encode") return restart()
 		if (!player.selectSubtitle(s, t)) Toast.makeText(this, "Ese subtítulo no está disponible", Toast.LENGTH_SHORT).show()
 	}
@@ -417,7 +417,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	private fun pickAudio() = openPanel("Audio", stream!!.audio.mapIndexed { n, t ->
 		Option(t.title, t.index == (audioIndex ?: stream!!.defaultAudio)) {
 			audioIndex = t.index
-			audioLanguage = t.language
+			audioLanguage = t.spoken
 			if (stream!!.direct) player.selectAudio(n) else restart()
 		}
 	})

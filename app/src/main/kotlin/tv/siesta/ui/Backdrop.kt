@@ -35,10 +35,10 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 		private val overBlurred = BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
 		fun glass(blurred: Boolean) = if (blurred) overBlurred else overSharp
 	}
-	private class Layer(val bitmap: Bitmap?, val glass: BitmapShader?) { var alpha = 0f }
+	private class Layer(val bitmap: Bitmap?, val glass: BitmapShader?, val sharp: Boolean) { var alpha = 0f }
 
 	private val cache = LruCache<ImageRef, Art>(2)
-	private val layers = ArrayList<Layer>(3).apply { add(Layer(null, null).also { it.alpha = 1f }) }
+	private val layers = ArrayList<Layer>(3).apply { add(Layer(null, null, false).also { it.alpha = 1f }) }
 	private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 	private val dst = Rect()
 	private val fade = Spring(1f, 9f, .01f) { v -> layers.last().alpha = v.coerceIn(0f, 1f); invalidate(); overlays.forEach(View::invalidate) }
@@ -80,7 +80,7 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 			layers.last().alpha = 1f
 			if (layers.last().bitmap === bitmap) { fade.snap(1f); return }
 		}
-		layers.add(Layer(bitmap, art?.glass(blurred)))
+		layers.add(Layer(bitmap, art?.glass(blurred), bitmap != null && !blurred))
 		fade.snap(0f)
 		fade.to(1f)
 	}
@@ -96,6 +96,9 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 	}
 
 	override fun hasOverlappingRendering() = false
+
+	/** Cuánto de lo que se ve es imagen nítida, de 0 a 1: acompaña las transiciones. */
+	val sharpness get() = layers.fold(0f) { v, l -> v + ((if (l.sharp) 1f else 0f) - v) * l.alpha }
 
 	/** Pinta en [box] el fondo desenfocado que queda detrás de [view]. */
 	fun drawGlass(canvas: Canvas, view: View, box: RectF, radius: Float) {

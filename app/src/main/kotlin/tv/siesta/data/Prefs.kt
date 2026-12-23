@@ -53,15 +53,6 @@ class Prefs(context: Context) {
 /** Pone [id] primero, sin repetirlo. */
 fun recent(ids: List<String>, id: String, limit: Int = 12) = (listOf(id) + (ids - id)).take(limit)
 
-/** El servidor informa el idioma con dos o tres letras según el archivo. */
-fun sameLanguage(a: String?, b: String?): Boolean {
-	fun norm(s: String?) = when (val l = s?.lowercase()?.substringBefore('-')) {
-		"spa", "esp", "es" -> "es"; "eng", "en" -> "en"; "por", "pt" -> "pt"; "fre", "fra", "fr" -> "fr"; "ita", "it" -> "it"
-		"ger", "deu", "de" -> "de"; "jpn", "ja" -> "ja"; "kor", "ko" -> "ko"; else -> l
-	}
-	return !a.isNullOrEmpty() && norm(a) == norm(b)
-}
-
 data class DisplayRate(val id: Int, val width: Int, val height: Int, val rate: Float)
 
 /**

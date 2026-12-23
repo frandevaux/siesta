@@ -31,7 +31,7 @@ Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas dif
 - **Mezclar**: pone una serie o una colección al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
 - **Temporizador**: frena al terminar el video o a los 30, 60 o 90 minutos. Si le das permiso, también apaga la tele.
 - **Reproducción directa** siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, como último recurso, que lo recodifique.
-- **En el reproductor**: subtítulos con tamaño y sincronización ajustables, elección de audio, capítulos, miniaturas al adelantar, salto de intros, velocidad, calidad y ajuste de la frecuencia de la pantalla.
+- **En el reproductor**: subtítulos con idioma por defecto (distingue español latino y de España), tamaño y sincronización ajustables, elección de audio, capítulos, miniaturas al adelantar, salto de intros, velocidad, calidad y ajuste de la frecuencia de la pantalla.
 
 ## Instalar
 

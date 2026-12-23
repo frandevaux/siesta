@@ -26,6 +26,8 @@ import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.render.AssRenderer
 import org.json.JSONObject
 import tv.siesta.app
+import tv.siesta.data.Spoken
+import tv.siesta.data.spokenLanguage
 import tv.siesta.data.Api
 import tv.siesta.data.DeviceProfile
 import tv.siesta.data.Mode
@@ -77,16 +79,18 @@ fun buildPlayer(context: Context, ass: AssHandler, transfers: TransferListener, 
 		.also(ass::init)
 }
 
-class Track(o: JSONObject) {
+class Track(o: JSONObject) : Spoken {
 	val index = o.optInt("Index")
 	val type: String = o.optString("Type")
-	val language: String? = o.optString("Language").ifEmpty { null }
-	val title: String = o.optString("DisplayTitle").ifEmpty { language ?: "Pista $index" }
+	override val language: String? = o.optString("Language").ifEmpty { null }
+	override val title: String = o.optString("DisplayTitle").ifEmpty { language ?: "Pista $index" }
+	/** Con español latino o de España ya distinguidos. */
+	val spoken get() = spokenLanguage(language, title)
 	val external = o.optBoolean("IsExternal")
 	val delivery: String = o.optString("DeliveryMethod")
 	val deliveryUrl: String? = o.optString("DeliveryUrl").ifEmpty { null }
 	val codec: String = o.optString("Codec")
-	val forced = o.optBoolean("IsForced")
+	override val forced = o.optBoolean("IsForced")
 	val fps = o.optDouble("RealFrameRate", 0.0).toFloat()
 }
 
