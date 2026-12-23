@@ -1,6 +1,7 @@
 import * as api from './api.js'
 import { appear, el, focus, focused, hasFocus, Panel, pill, step, toast } from './dom.js'
-import { clock, reshuffle, sameLanguage, shiftLabel, TICKS_PER_MS } from './models.js'
+import { inLanguage, spokenLanguage } from './languages.js'
+import { clock, reshuffle, shiftLabel, TICKS_PER_MS } from './models.js'
 import { needsRemux, prefs, setNeedsRemux } from './prefs.js'
 import { buildProfile } from './profile.js'
 import { QUALITIES } from './settings.js'
@@ -57,7 +58,7 @@ export class Player {
 		this.segmentUntil = 0
 		this.audioIndex = null
 		this.subtitleIndex = -1
-		this.audioLanguage = null
+		this.audioLanguage = prefs.audioLanguage || null
 		// Al mezclar de fondo se arranca siempre sin subtítulos
 		this.subtitleLanguage = ambient ? null : prefs.subtitleLanguage || null
 		this.speed = 1
@@ -206,14 +207,13 @@ export class Player {
 		try {
 			const [it, first] = await Promise.all([fresh ? api.item(id) : this.item, resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate)])
 			let s = first
-			// Al pasar de episodio se conserva el idioma elegido
+			// El idioma de Ajustes, o el que se eligió a mano en el episodio anterior
 			if (fresh && turn === this.turn) {
-				const audio = this.audioLanguage && s.audio.find(t => sameLanguage(t.language, this.audioLanguage))
+				const audio = inLanguage(s.audio, this.audioLanguage)
 				if (audio) this.audioIndex = audio.index
-				const subs = this.subtitleLanguage ? s.subtitles.filter(t => sameLanguage(t.language, this.subtitleLanguage)) : []
-				const sub = subs.find(t => !t.forced) || subs[0]
+				const sub = inLanguage(s.subtitles, this.subtitleLanguage)
 				if (sub) this.subtitleIndex = sub.index
-				if ((sub && sub.delivery !== 'External') || (audio && !s.direct)) s = await resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate)
+				if ((sub && sub.delivery !== 'External') || (audio && !s.direct && audio.index !== s.defaultAudio)) s = await resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate)
 			}
 			if (turn !== this.turn) return
 			this.item = it
@@ -586,7 +586,7 @@ export class Player {
 		const burned = x => x && x.delivery !== 'External'
 		if ((t ? t.index : -1) === this.subtitleIndex) return
 		this.subtitleIndex = t ? t.index : -1
-		this.subtitleLanguage = t && t.language
+		this.subtitleLanguage = t && spokenLanguage(t.language, t.title)
 		// Los de imagen los incrusta el servidor: ponerlos o sacarlos cambia el video
 		if (burned(old) || burned(t)) this.restart(burned(t) ? this.mode : api.DIRECT)
 		else this.loadSubtitle()
@@ -596,7 +596,7 @@ export class Player {
 		const now = this.audioIndex ?? this.stream.defaultAudio
 		this.openPanel('Audio', this.stream.audio.map(t => ({ label: t.title, selected: t.index === now, action: () => {
 			this.audioIndex = t.index
-			this.audioLanguage = t.language
+			this.audioLanguage = spokenLanguage(t.language, t.title)
 			if (t.index === now) return
 			if (this.stream.direct) this.applyAudio()
 			else this.restart()

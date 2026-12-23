@@ -55,7 +55,7 @@ try {
 	check('busca al escribir', await until(() => document.querySelector('.card.poster')))
 	await key('Enter'); check('Enter baja a resultados', await until(() => document.querySelector('.card.on')))
 	await shot('5-buscar')
-	await key('Escape'); await key('ArrowUp'); await key('ArrowRight'); await page.waitForTimeout(300); await key('ArrowDown', 3)
+	await key('Escape'); await key('ArrowUp'); await key('ArrowRight'); await page.waitForTimeout(300); await key('ArrowDown', 4)
 	await shot('6-ajustes')
 	check('ajustes', /Intros/.test(await on()), await on())
 

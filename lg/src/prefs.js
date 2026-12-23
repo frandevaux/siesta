@@ -8,6 +8,7 @@ const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(v
 /** Preferencias de esta tele. */
 export const prefs = {}
 const DEFAULTS = {
+	audioLanguage: '', // vacío = el del archivo
 	subtitleLanguage: '', // vacío = apagados
 	subtitleSize: 1,
 	intros: 'ask', // "ask", "auto" u "off"
