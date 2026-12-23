@@ -178,5 +178,6 @@ class Controls(context: Context, scope: CoroutineScope) : LinearLayout(context) 
 	}
 
 	fun moveButton(d: Int) = pills.run { getOrNull(indexOfFirst { it.isFocused }.also { if (it < 0) return } + d)?.requestFocus(); Unit }
-	fun focusButtons() = pills.first().requestFocus()
+	/** Mientras carga todavía no hay botones. */
+	fun focusButtons() { pills.firstOrNull()?.requestFocus() }
 }

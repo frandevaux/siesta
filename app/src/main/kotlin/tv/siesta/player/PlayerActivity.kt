@@ -66,6 +66,8 @@ class PlayerActivity : Activity(), Player.Listener {
 	private lateinit var root: FrameLayout
 	private lateinit var frame: AspectRatioFrameLayout
 	private lateinit var subtitles: SubtitleView
+	private lateinit var captions: Captions
+	private lateinit var captionsFrame: AspectRatioFrameLayout
 	private lateinit var controls: Controls
 	private lateinit var spinner: ProgressBar
 	private lateinit var skip: Pill
@@ -151,12 +153,16 @@ class PlayerActivity : Activity(), Player.Listener {
 			setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.subtitleSize)
 			addView(AssSubtitleView(this@PlayerActivity, ass))
 		}
-		frame = AspectRatioFrameLayout(this).apply { addView(surface); addView(subtitles) }
+		frame = AspectRatioFrameLayout(this).apply { addView(surface) }
+		captions = Captions(this).apply { addView(subtitles) }
+		captionsFrame = AspectRatioFrameLayout(this).apply { addView(captions) }
 		root.addView(frame, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
 		spinner = ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.WHITE); visibility = View.GONE }
 		root.addView(spinner, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
 		controls = Controls(this, scope).apply { visibility = View.GONE }
 		root.addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+		// Encima de los controles: si no, el sombreado los oscurece
+		root.addView(captionsFrame, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
 		skip = Pill(this, "") { skipSegment() }.apply { visibility = View.GONE }
 		root.addView(skip, FrameLayout.LayoutParams(WRAP_CONTENT, dp(42), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(48); bottomMargin = dp(48) })
 		setContentView(root)
@@ -179,7 +185,8 @@ class PlayerActivity : Activity(), Player.Listener {
 					shift.ms = 0
 					controls.timeline.reset()
 				}
-				val itemAsync = async { item?.takeIf { it.id == id } ?: api.item(id) }
+				// Si falla suelto cancela todo lo demás y cierra la app: el error se mira recién al esperarlo
+				val itemAsync = async { runCatching { item?.takeIf { it.id == id } ?: api.item(id) } }
 				var s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
 				// Los subtítulos de Ajustes, o lo que se eligió a mano en el episodio anterior
 				if (item?.id != id) {
@@ -188,7 +195,7 @@ class PlayerActivity : Activity(), Player.Listener {
 					val burned = s.subtitles.firstOrNull { it.index == subtitleIndex }?.delivery == "Encode"
 					if (burned || (!s.direct && audioIndex != null && audioIndex != s.defaultAudio)) s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
 				}
-				val it = itemAsync.await()
+				val it = itemAsync.await().getOrThrow()
 				item = it
 				stream = s
 				this@PlayerActivity.mode = mode
@@ -263,7 +270,7 @@ class PlayerActivity : Activity(), Player.Listener {
 
 	override fun onCues(cues: CueGroup) = subtitles.setCues(cues.cues.map { it.softened(dp(5f), dp(1f), lift = cues.cues.size == 1) })
 	override fun onVideoSizeChanged(size: VideoSize) {
-		if (size.height > 0) frame.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
+		if (size.height > 0) for (f in listOf(frame, captionsFrame)) f.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
 	}
 
 	override fun onIsPlayingChanged(playing: Boolean) {
@@ -337,6 +344,7 @@ class PlayerActivity : Activity(), Player.Listener {
 			}
 		}
 		val show = segment != null && System.currentTimeMillis() < segmentUntil && controls.visibility != View.VISIBLE
+		captions.raised = show || controls.visibility != View.GONE
 		if (show != (skip.visibility == View.VISIBLE)) {
 			skip.visibility = if (show) View.VISIBLE else View.GONE
 			if (show) skip.requestFocus()
@@ -460,7 +468,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	private fun pickZoom() = openPanel("Imagen", listOf(
 		"Original" to AspectRatioFrameLayout.RESIZE_MODE_FIT, "Llenar recortando" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
 		"Estirar" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
-	).map { (label, v) -> Option(label, frame.resizeMode == v) { frame.resizeMode = v } })
+	).map { (label, v) -> Option(label, frame.resizeMode == v) { frame.resizeMode = v; captionsFrame.resizeMode = v } })
 
 	private fun pickSpeed() = openPanel("Velocidad", listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f).map { v ->
 		Option(if (v == 1f) "Normal" else "${v.toString().removeSuffix(".0")}×", v == speed) { speed = v; player.setPlaybackSpeed(v) }
@@ -473,16 +481,17 @@ class PlayerActivity : Activity(), Player.Listener {
 			root.addView(it, FrameLayout.LayoutParams(dp(340), WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(48); bottomMargin = dp(48); topMargin = dp(48) })
 		}
 		controls.visibility = View.INVISIBLE
+		// Los renglones anchos se acomodan en el lugar que deja libre
+		subtitles.getChildAt(0).setPadding(0, 0, dp(400), 0)
 	}
 
-	private fun closePanel() { panel?.let(root::removeView); panel = null }
+	private fun closePanel() { panel?.let(root::removeView); panel = null; subtitles.getChildAt(0).setPadding(0, 0, 0, 0) }
 
 	private fun show() {
 		if (controls.visibility != View.VISIBLE) {
 			controls.visibility = View.VISIBLE
 			skip.visibility = View.GONE
-			// Suben para que los controles no los tapen. Con translationY desaparecían en los videos a pantalla completa
-			subtitles.setBottomPaddingFraction(.31f)
+			captions.raised = true
 			controls.timeline.requestFocus()
 			controls.alpha = 0f
 			controls.animate().alpha(1f).setDuration(200).start()
@@ -494,8 +503,14 @@ class PlayerActivity : Activity(), Player.Listener {
 	private fun hide() {
 		hiding?.cancel()
 		controls.visibility = View.GONE
-		controls.scrubbing(false)
-		subtitles.setBottomPaddingFraction(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+		scrubbing(false)
+		captions.raised = false
+	}
+
+	private fun scrubbing(on: Boolean) {
+		controls.scrubbing(on)
+		// La miniatura ocupa el mismo lugar que los subtítulos
+		captions.visibility = if (on && item?.trickplay != null) View.INVISIBLE else View.VISIBLE
 	}
 
 	private fun hideLater() {
@@ -513,7 +528,7 @@ class PlayerActivity : Activity(), Player.Listener {
 		val duration = controls.timeline.duration.coerceAtLeast(1)
 		val to = ((scrub ?: player.currentPosition) + ms * (if (repeats > 30) 4 else if (repeats > 12) 2 else 1)).coerceIn(0, duration - 1000)
 		scrub = to
-		controls.scrubbing(true)
+		scrubbing(true)
 		controls.timeline.position = to
 		controls.timeline.invalidate()
 		item?.let { controls.timeline.loadPreview(it, to) }
@@ -525,7 +540,7 @@ class PlayerActivity : Activity(), Player.Listener {
 		commit?.cancel()
 		scrub?.let(player::seekTo)
 		scrub = null
-		controls.scrubbing(false)
+		scrubbing(false)
 		hideLater()
 	}
 
@@ -554,7 +569,7 @@ class PlayerActivity : Activity(), Player.Listener {
 			KeyEvent.KEYCODE_DPAD_DOWN -> if (down) { if (visible) { controls.focusButtons(); hideLater() } else show() }
 			KeyEvent.KEYCODE_DPAD_UP -> if (down) { show(); controls.timeline.requestFocus() }
 			KeyEvent.KEYCODE_BACK -> if (!down) when {
-				scrub != null -> { scrub = null; commit?.cancel(); controls.scrubbing(false); hideLater() }
+				scrub != null -> { scrub = null; commit?.cancel(); scrubbing(false); hideLater() }
 				visible -> hide()
 				else -> finish()
 			}

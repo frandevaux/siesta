@@ -1,6 +1,7 @@
 package tv.siesta.player
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -8,6 +9,8 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.CharacterStyle
+import android.view.View
+import android.widget.FrameLayout
 import androidx.media3.common.text.Cue
 import android.media.session.PlaybackState
 import androidx.media3.common.Player
@@ -50,6 +53,35 @@ class MediaControls(context: Context, private val player: Player, onNext: () -> 
 	}
 
 	fun release() { session.isActive = false; session.release() }
+}
+
+/**
+ * Capa de subtítulos, del tamaño del video. Con los controles a la vista sube todo lo que esté en la parte de abajo,
+ * sea texto, ASS o imágenes (PGS), y deja en su lugar los carteles de arriba.
+ */
+class Captions(context: Context) : FrameLayout(context) {
+	var raised = false
+		set(v) { if (field != v) { field = v; invalidate() } }
+
+	override fun dispatchDraw(canvas: Canvas) {
+		val frame = parent as View
+		val screen = (frame.parent as View).height
+		// Las franjas negras de una película ancha ya los alejan del borde
+		val lift = screen * LIFT - (screen - frame.bottom)
+		if (!raised || lift <= 0) return super.dispatchDraw(canvas)
+		val split = height * SPLIT
+		canvas.save()
+		canvas.clipRect(0f, 0f, width.toFloat(), split)
+		super.dispatchDraw(canvas)
+		canvas.restore()
+		canvas.save()
+		canvas.translate(0f, -lift)
+		canvas.clipRect(0f, split, width.toFloat(), height.toFloat())
+		super.dispatchDraw(canvas)
+		canvas.restore()
+	}
+
+	private companion object { const val LIFT = .30f; const val SPLIT = .5f }
 }
 
 /** Sombra difusa en vez de contorno, como en los servicios de streaming. Media3 solo trae una corta y corrida a un costado. */
