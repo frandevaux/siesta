@@ -74,6 +74,11 @@ class MainActivity : Activity() {
 		pages.lastOrNull()?.refresh()
 	}
 
+	override fun onStart() {
+		super.onStart()
+		home?.returned()
+	}
+
 	override fun onDestroy() {
 		scope.cancel()
 		super.onDestroy()
@@ -123,6 +128,7 @@ class MainActivity : Activity() {
 		if (login != null) return
 		app.session.logout()
 		app.prefs.clearMixes()
+		app.prefs.clearFeatured()
 		app.scope.launch { TvHome.sync(app, emptyList(), emptyList()) }
 		(listOfNotNull(home as Screen?) + pages).distinct().forEach { it.destroy(); root.removeView(it.view) }
 		home = null
@@ -220,7 +226,7 @@ class MainActivity : Activity() {
 		val page = pages.lastOrNull()
 		when {
 			panel != null -> closePanel()
-			page == null -> finish()
+			page == null -> if (login?.back() != true) finish()
 			pages.size == 1 -> when {
 				!nav.hasFocus() && page.toTop() -> Unit
 				nav.selected == 0 -> moveTaskToBack(true)

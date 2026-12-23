@@ -16,8 +16,8 @@ android {
 		applicationId = "io.github.frandevaux.siesta"
 		minSdk = libs.versions.android.minSdk.get().toInt()
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
-		versionCode = 4
-		versionName = "0.4.0"
+		versionCode = 5
+		versionName = "0.5.0"
 	}
 
 	// Un APK por procesador: el Chromecast con Google TV solo ejecuta 32 bits

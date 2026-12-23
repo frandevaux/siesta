@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import tv.siesta.app
 import tv.siesta.data.Item
+import tv.siesta.ui.DotsPill
 import tv.siesta.ui.Fonts
 import tv.siesta.ui.Pill
 import tv.siesta.ui.TEXT
@@ -157,11 +158,18 @@ class Controls(context: Context, scope: CoroutineScope) : LinearLayout(context) 
 		subtitle.text = if (item.isEpisode) listOfNotNull(item.seriesName, item.episodeCode).joinToString("  ·  ") else item.year?.toString().orEmpty()
 	}
 
-	fun setButtons(items: List<Pair<String, () -> Unit>>) {
+	/** [more] va aparte, a la derecha. */
+	fun setButtons(items: List<Pair<String, () -> Unit>>, more: () -> Unit) {
+		val focused = pills.indexOfFirst { it.isFocused }
 		buttons.removeAllViews()
 		for ((label, action) in items) buttons.addView(Pill(context, label) { action() }.apply { textSize = 13f; setPadding(dp(18), 0, dp(18), 0) },
 			LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { rightMargin = dp(10) })
+		buttons.addView(View(context), LayoutParams(0, 0, 1f))
+		buttons.addView(DotsPill(context, "Más opciones", more), LayoutParams(dp(38), MATCH_PARENT))
+		if (focused >= 0) pills[focused.coerceAtMost(pills.size - 1)].requestFocus()
 	}
+
+	private val pills get() = (0 until buttons.childCount).map(buttons::getChildAt).filterIsInstance<Pill>()
 
 	fun scrubbing(on: Boolean) {
 		timeline.scrubbing = on
@@ -169,6 +177,6 @@ class Controls(context: Context, scope: CoroutineScope) : LinearLayout(context) 
 		if (!on) timeline.clearPreview()
 	}
 
-	fun moveButton(d: Int) { buttons.getChildAt(buttons.indexOfChild(buttons.focusedChild ?: return) + d)?.requestFocus() }
-	fun focusButtons() = buttons.getChildAt(0)?.requestFocus()
+	fun moveButton(d: Int) = pills.run { getOrNull(indexOfFirst { it.isFocused }.also { if (it < 0) return } + d)?.requestFocus(); Unit }
+	fun focusButtons() = pills.first().requestFocus()
 }

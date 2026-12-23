@@ -1,6 +1,7 @@
 package tv.siesta.ui
 
 import android.os.SystemClock
+import android.util.Log
 import android.widget.Toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import tv.siesta.data.Item
 import tv.siesta.data.Row
 import tv.siesta.data.RowStyle
 import tv.siesta.data.TvHome
+import tv.siesta.data.pickFeatured
 
 class HomePage(host: MainActivity) : Page(host) {
 	private val hero = Hero(host).also(::addView)
@@ -24,11 +26,16 @@ class HomePage(host: MainActivity) : Page(host) {
 	private var loading: Job? = null
 	private var again = false
 	private var lastTurn = 0L
+	private var rolling: Job? = null
+	private var rolledAt = 0L
 
 	init {
 		scope.launch {
 			host.app.api.cachedHome()?.let(::show)
 			refresh()
+			// La primera vez hay que saber qué está empezado, para no repetirlo en el carrusel
+			if (shown == null) loading?.join()
+			roll()
 		}
 	}
 
@@ -39,6 +46,7 @@ class HomePage(host: MainActivity) : Page(host) {
 			try {
 				again = false
 				host.app.api.refreshHome(host.app.prefs.mixes)?.let(::show)
+				if (rolling?.isActive != true) feature(host.app.api.titles(featured.map { it.id }))
 				shown?.let { host.app.scope.launch { TvHome.sync(host.app, it.upNext, it.recent) } }
 			} catch (e: CancellationException) {
 				throw e
@@ -51,13 +59,53 @@ class HomePage(host: MainActivity) : Page(host) {
 	}
 
 	private fun show(home: Home) {
-		val id = featured.getOrNull(index)?.id
-		featured = home.featured
 		shown = home
-		index = featured.indexOfFirst { it.id == id }.coerceAtLeast(0)
 		setRows(home.rows)
-		turn(0)
 		host.firstContent()
+	}
+
+	/** Al volver después de un rato, otra tanda. */
+	fun returned() { if (rolledAt != 0L && SystemClock.elapsedRealtime() - rolledAt > 15 * 60_000) roll() }
+
+	/**
+	 * Cambia el carrusel. La tanda ya estaba elegida desde la vez anterior, así aparece enseguida y no se ve
+	 * primero una y después otra; al mostrarla se elige la que sigue.
+	 */
+	private fun roll() {
+		if (rolling?.isActive == true) return
+		rolledAt = SystemClock.elapsedRealtime()
+		rolling = scope.launch {
+			val api = host.app.api
+			val prefs = host.app.prefs
+			fun started() = shown?.upNext.orEmpty().flatMap { listOfNotNull(it.id, it.seriesId) }.toSet()
+			suspend fun pick() = pickFeatured(api.randomTitles(), prefs.seenFeatured, started())
+			try {
+				val next = prefs.nextFeatured
+				val saved = api.savedTitles(next).ifEmpty { api.titles(next) }.filter { it.id !in started() }
+				var now = saved.ifEmpty { pick() }
+				if (now.isEmpty()) return@launch
+				if (now[0].id == featured.getOrNull(index)?.id) now = now.drop(1) + now[0]
+				// Sin esto quedaría a la vista el mismo de antes, si está en las dos tandas
+				featured = emptyList()
+				index = 0
+				feature(now)
+				val ids = now.map { it.id }
+				prefs.shownFeatured(ids)
+				// Por si la app se cierra o se corta la red antes de elegir la próxima: al menos encabeza otro
+				prefs.planFeatured(ids.drop(1) + ids.take(1))
+				// Lo guardado puede tener el avance viejo
+				feature(api.titles(ids))
+				pick().map { it.id }.takeIf { it.isNotEmpty() }?.let { api.saveTitles(it); prefs.planFeatured(it) }
+			} catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Siesta", "No se pudo renovar el carrusel", e) }
+		}
+	}
+
+	private fun feature(items: List<Item>) {
+		if (items.isEmpty() || items == featured) return
+		val id = featured.getOrNull(index)?.id
+		featured = items
+		index = items.indexOfFirst { it.id == id }.coerceAtLeast(0)
+		turn(0)
 	}
 
 	private fun turn(delta: Int) {
@@ -69,7 +117,7 @@ class HomePage(host: MainActivity) : Page(host) {
 				Pill(host, "Reproducir") { host.play(featured[index]) },
 				Pill(host, "Más información") { host.open(featured[index]) },
 			)
-			if (!host.navFocused) hero.focusButton()
+			if (atTop && !host.navFocused) hero.focusButton()
 		}
 		hero.bind(item)
 		hero.setDots(featured.size, index)

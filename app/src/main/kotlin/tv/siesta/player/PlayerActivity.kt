@@ -147,7 +147,7 @@ class PlayerActivity : Activity(), Player.Listener {
 		root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); clipChildren = false }
 		val surface = SurfaceView(this)
 		subtitles = SubtitleView(this).apply {
-			setStyle(CaptionStyleCompat(Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, Fonts.medium))
+			setStyle(CaptionStyleCompat(Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_NONE, 0, Fonts.semibold))
 			setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.subtitleSize)
 			addView(AssSubtitleView(this@PlayerActivity, ass))
 		}
@@ -261,7 +261,7 @@ class PlayerActivity : Activity(), Player.Listener {
 		player.selectSubtitle(s, s.subtitles.firstOrNull { it.index == subtitleIndex })
 	}
 
-	override fun onCues(cues: CueGroup) = subtitles.setCues(cues.cues)
+	override fun onCues(cues: CueGroup) = subtitles.setCues(cues.cues.map { it.softened(dp(5f), dp(1f), lift = cues.cues.size == 1) })
 	override fun onVideoSizeChanged(size: VideoSize) {
 		if (size.height > 0) frame.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
 	}
@@ -399,9 +399,8 @@ class PlayerActivity : Activity(), Player.Listener {
 		if (s != null && s.audio.size > 1) add("Audio" to ::pickAudio)
 		if (item?.chapters.orEmpty().size > 1) add("Capítulos" to ::pickChapter)
 		if (ambient || sleepMinutes != 0) add((if (sleepMinutes == 0) "Temporizador" else "✓  Temporizador") to ::pickSleep)
-		add("Más" to ::more)
 		if (ambient) add("Siguiente" to ::playNext) else if (next != null) add((if (next?.isEpisode == true) "Siguiente episodio" else "Siguiente") to ::playNext)
-	})
+	}, ::more)
 
 	private fun pickSubtitle() = openPanel("Subtítulos", listOf(Option("No", subtitleIndex < 0) { setSubtitle(null) }) +
 		stream!!.subtitles.map { t -> Option(t.title, t.index == subtitleIndex) { setSubtitle(t) } })
@@ -482,6 +481,8 @@ class PlayerActivity : Activity(), Player.Listener {
 		if (controls.visibility != View.VISIBLE) {
 			controls.visibility = View.VISIBLE
 			skip.visibility = View.GONE
+			// Suben para que los controles no los tapen. Con translationY desaparecían en los videos a pantalla completa
+			subtitles.setBottomPaddingFraction(.31f)
 			controls.timeline.requestFocus()
 			controls.alpha = 0f
 			controls.animate().alpha(1f).setDuration(200).start()
@@ -490,7 +491,12 @@ class PlayerActivity : Activity(), Player.Listener {
 		hideLater()
 	}
 
-	private fun hide() { hiding?.cancel(); controls.visibility = View.GONE; controls.scrubbing(false) }
+	private fun hide() {
+		hiding?.cancel()
+		controls.visibility = View.GONE
+		controls.scrubbing(false)
+		subtitles.setBottomPaddingFraction(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+	}
 
 	private fun hideLater() {
 		hiding?.cancel()

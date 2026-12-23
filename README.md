@@ -18,13 +18,15 @@ También hay una [versión para teles LG](lg/README.md), **experimental**: todav
 | | |
 |---|---|
 | ![Películas](docs/peliculas.jpg) | ![Ficha de una película](docs/pelicula.jpg) |
-| ![Ficha de una serie con el botón Mezclar](docs/serie.jpg) | ![Fila de Siesta en la pantalla principal de Google TV](docs/google-tv.jpg) |
+| ![Ficha de una serie con el botón Mezclar](docs/serie.jpg) | ![Reproductor con subtítulos y controles](docs/reproductor.jpg) |
+
+![Fila de Siesta en la pantalla principal de Google TV](docs/google-tv.jpg)
 
 ## Qué hace
 
 Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas diferencias](lg/README.md#diferencias-con-google-tv).
 
-- **Inicio** con lo que estás viendo, novedades, favoritos y colecciones. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver.
+- **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver.
 - **Fila en Google TV** con lo que dejaste empezado y lo agregado recientemente, sin abrir la app.
 - **Mezclar**: pone una serie o una colección al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
 - **Temporizador**: frena al terminar el video o a los 30, 60 o 90 minutos. Si le das permiso, también apaga la tele.
@@ -33,7 +35,7 @@ Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas dif
 
 ## Instalar
 
-Necesitás una tele o un dongle con Android 8 o posterior (o una LG con webOS 6) y un servidor Jellyfin con Quick Connect activado, que es la única forma de iniciar sesión. Siesta se prueba con Jellyfin 12.4.
+Necesitás una tele o un dongle con Android 8 o posterior (o una LG con webOS 6) y un servidor Jellyfin. Se entra con Quick Connect o con usuario y contraseña. Siesta se prueba con Jellyfin 12.4.
 
 | Archivo | Para qué equipo |
 |---|---|
@@ -45,7 +47,7 @@ Necesitás una tele o un dongle con Android 8 o posterior (o una LG con webOS 6)
 
 1. Instalá Downloader desde Google Play y permitile instalar apps de origen desconocido.
 2. Abrí `github.com/frandevaux/siesta/releases/latest` y elegí el APK.
-3. Abrí Siesta, escribí la dirección de tu servidor e ingresá el código en Jellyfin, en Usuario → Quick Connect.
+3. Abrí Siesta, escribí la dirección de tu servidor e ingresá el código en Jellyfin, en Usuario → Quick Connect. Si preferís, elegí "Usar contraseña".
 
 **Desde una computadora**, con la depuración activada en la tele:
 
@@ -66,7 +68,7 @@ La app solo se conecta a tu servidor: no tiene anuncios ni estadísticas de uso.
 | Guía de TV | Publicar la fila en la pantalla principal. |
 | Administrador del dispositivo (opcional) | Que el temporizador apague la pantalla. Se activa y se quita desde Ajustes. Hay que quitarlo antes de desinstalar la app. |
 
-Acepta servidores sin HTTPS porque es lo habitual en una red local. Si entrás desde afuera de tu casa, usá HTTPS.
+Acepta servidores sin HTTPS porque es lo habitual en una red local. Sin HTTPS, la contraseña viaja sin cifrar: si entrás desde afuera de tu casa, usá HTTPS. La app no guarda la contraseña, solo la sesión.
 
 ## Compilar
 
@@ -109,7 +111,7 @@ Siesta is an **unofficial**, lightweight, native Jellyfin client for Google TV a
 
 An **experimental** [LG webOS version](lg/README.md) is also available. It has not been tested on a real TV yet.
 
-To install it on Android, download [`siesta-arm32.apk`](https://github.com/frandevaux/siesta/releases/latest/download/siesta-arm32.apk) (Chromecast with Google TV and most TVs) or [`siesta-arm64.apk`](https://github.com/frandevaux/siesta/releases/latest/download/siesta-arm64.apk), then sideload it with Downloader or `adb install`. It needs Android 8 or later and a server with Quick Connect enabled.
+To install it on Android, download [`siesta-arm32.apk`](https://github.com/frandevaux/siesta/releases/latest/download/siesta-arm32.apk) (Chromecast with Google TV and most TVs) or [`siesta-arm64.apk`](https://github.com/frandevaux/siesta/releases/latest/download/siesta-arm64.apk), then sideload it with Downloader or `adb install`. It needs Android 8 or later. Sign in with Quick Connect or with your username and password.
 
 ## Licencia
 

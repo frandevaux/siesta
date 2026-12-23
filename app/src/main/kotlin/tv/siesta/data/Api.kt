@@ -29,7 +29,7 @@ enum class Sort(val key: String, val label: String) {
 
 enum class RowStyle { LANDSCAPE, POSTER, EPISODE, PERSON, SEASON }
 data class Row(val title: String, val style: RowStyle, val items: List<Item>, val start: Int = 0, val mix: Boolean = false)
-data class Home(val featured: List<Item>, val rows: List<Row>, val upNext: List<Item>, val recent: List<Item>)
+data class Home(val rows: List<Row>, val upNext: List<Item>, val recent: List<Item>)
 /** De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado. */
 enum class Mode { DIRECT, REMUX, TRANSCODE }
 
@@ -90,8 +90,15 @@ class Api(private val session: Session, private val cache: File) {
 	suspend fun quickConnectReady(secret: String) =
 		JSONObject(get("/QuickConnect/Connect", "secret" to secret)).optBoolean("Authenticated")
 
-	suspend fun quickConnectLogin(secret: String) {
-		val r = JSONObject(call("POST", url("/Users/AuthenticateWithQuickConnect"), JSONObject().put("Secret", secret)))
+	suspend fun quickConnectLogin(secret: String) =
+		authenticate("/Users/AuthenticateWithQuickConnect", JSONObject().put("Secret", secret))
+
+	/** La contraseña no se guarda: el servidor devuelve la credencial que usa la app. */
+	suspend fun passwordLogin(name: String, password: String) =
+		authenticate("/Users/AuthenticateByName", JSONObject().put("Username", name).put("Pw", password))
+
+	private suspend fun authenticate(path: String, body: JSONObject) {
+		val r = JSONObject(call("POST", url(path), body))
 		session.login(r.getString("AccessToken"), r.getJSONObject("User").getString("Id"))
 	}
 
@@ -111,7 +118,7 @@ class Api(private val session: Session, private val cache: File) {
 			async {
 				JSONObject().put("name", v.optString("Name")).put("items", JSONArray(get(
 					"/Items/Latest", "userId" to user, "parentId" to v.getString("Id"), "limit" to 18,
-					"fields" to "Overview,Genres", *cardParams.copyOfRange(0, 2),
+					*cardParams.copyOfRange(0, 2),
 				)))
 			}
 		}.awaitAll()
@@ -156,9 +163,7 @@ class Api(private val session: Session, private val cache: File) {
 			add(Row("Favoritos", RowStyle.POSTER, parseItems(o.optJSONArray("fav"))))
 			add(Row("Colecciones", RowStyle.POSTER, parseItems(o.optJSONArray("sets"))))
 		}.filter { it.items.isNotEmpty() }
-		val pools = latest.map { (_, items) -> items.filter { it.backdrop != null && !it.isEpisode && it.type != "Season" } }
-		val featured = (0 until 3).flatMap { i -> pools.mapNotNull { it.getOrNull(i) } }.distinctBy { it.id }.take(6)
-		return Home(featured, rows, upNext, parseItems(o.optJSONArray("recent")))
+		return Home(rows, upNext, parseItems(o.optJSONArray("recent")))
 	}
 
 	private val homeFile get() = File(cache, "home-${session.userId}.json")
@@ -178,6 +183,29 @@ class Api(private val session: Session, private val cache: File) {
 			runCatching { cache.mkdirs(); homeFile.writeText(json) }
 		}
 	}
+
+	/** Al azar, para el carrusel: lo que falta ver y, si no alcanza, también lo visto. */
+	suspend fun randomTitles(): List<Item> {
+		suspend fun ask(played: Boolean?) = items("/Items", "userId" to session.userId, "includeItemTypes" to "Movie,Series", "recursive" to true,
+			"sortBy" to "Random", "imageTypes" to "Backdrop", "isPlayed" to played, "limit" to 60, "fields" to "Overview,Genres", *cardParams)
+		val fresh = ask(false)
+		return if (fresh.size >= FEATURED) fresh else (fresh + ask(null)).distinctBy { it.id }
+	}
+
+	/** Los pedidos, en ese orden y con sus datos al día; los borrados no vuelven. */
+	suspend fun titles(ids: List<String>): List<Item> = if (ids.isEmpty()) emptyList() else parseTitles(titlesJson(ids), ids)
+
+	private suspend fun titlesJson(ids: List<String>) =
+		get("/Items", "userId" to session.userId, "ids" to ids.joinToString(","), "fields" to "Overview,Genres", *cardParams)
+	private fun parseTitles(json: String, ids: List<String>) = parseItems(JSONObject(json).optJSONArray("Items")).filter { it.id in ids }.sortedBy { ids.indexOf(it.id) }
+	private val titlesFile get() = File(cache, "titles-${session.userId}.json")
+
+	/** Deja esos títulos en la tele, para mostrarlos después sin esperar a la red. */
+	suspend fun saveTitles(ids: List<String>) {
+		val json = titlesJson(ids)
+		withContext(Dispatchers.IO) { cache.mkdirs(); titlesFile.writeText(json) }
+	}
+	suspend fun savedTitles(ids: List<String>): List<Item> = withContext(Dispatchers.IO) { runCatching { parseTitles(titlesFile.readText(), ids) }.getOrDefault(emptyList()) }
 
 	suspend fun item(id: String) = withContext(Dispatchers.IO) { parseItem(JSONObject(get("/Items/$id", "userId" to session.userId))) }
 

@@ -2,10 +2,13 @@ package tv.siesta.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.util.LruCache
 import android.view.View
@@ -22,22 +25,32 @@ import tv.siesta.app
 import tv.siesta.data.ImageRef
 
 /**
- * Fondo a pantalla completa, único para toda la app. Cada imagen se prepara fuera del hilo principal en dos
+ * Fondo a pantalla completa, único para toda la app. Cada imagen se prepara fuera del hilo principal en
  * versiones con los degradados ya incluidos (nítida y desenfocada), así en reposo se dibuja una sola capa.
+ * Una tercera, chica, es lo que se ve a través de los botones.
  */
 class Backdrop(context: Context, private val scope: CoroutineScope) : View(context) {
-	private class Art(val sharp: Bitmap, val blurred: Bitmap)
-	private class Layer(val bitmap: Bitmap?) { var alpha = 0f }
+	private class Art(val sharp: Bitmap, val blurred: Bitmap, glass: Bitmap) {
+		private val overSharp = BitmapShader(glass, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+		private val overBlurred = BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+		fun glass(blurred: Boolean) = if (blurred) overBlurred else overSharp
+	}
+	private class Layer(val bitmap: Bitmap?, val glass: BitmapShader?) { var alpha = 0f }
 
 	private val cache = LruCache<ImageRef, Art>(2)
-	private val layers = ArrayList<Layer>(3).apply { add(Layer(null).also { it.alpha = 1f }) }
+	private val layers = ArrayList<Layer>(3).apply { add(Layer(null, null).also { it.alpha = 1f }) }
 	private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 	private val dst = Rect()
-	private val fade = Spring(1f, 9f, .01f) { v -> layers.last().alpha = v.coerceIn(0f, 1f); invalidate() }
+	private val fade = Spring(1f, 9f, .01f) { v -> layers.last().alpha = v.coerceIn(0f, 1f); invalidate(); overlays.forEach(View::invalidate) }
 	private var ref: ImageRef? = null
 	private var art: Art? = null
 	private var blurred = false
 	private var job: Job? = null
+	private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+	private val glassMatrix = Matrix()
+	private val location = IntArray(2)
+	/** Botones que muestran el fondo a través: se redibujan mientras cambia. */
+	val overlays = HashSet<View>()
 
 	init { fade.onRest = { while (layers.size > 1) layers.removeAt(0) } }
 
@@ -67,7 +80,7 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 			layers.last().alpha = 1f
 			if (layers.last().bitmap === bitmap) { fade.snap(1f); return }
 		}
-		layers.add(Layer(bitmap))
+		layers.add(Layer(bitmap, art?.glass(blurred)))
 		fade.snap(0f)
 		fade.to(1f)
 	}
@@ -83,6 +96,20 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 	}
 
 	override fun hasOverlappingRendering() = false
+
+	/** Pinta en [box] el fondo desenfocado que queda detrás de [view]. */
+	fun drawGlass(canvas: Canvas, view: View, box: RectF, radius: Float) {
+		view.getLocationInWindow(location)
+		glassMatrix.setScale(width / SW.toFloat(), height / SH.toFloat())
+		glassMatrix.postTranslate(-location[0].toFloat(), -location[1].toFloat())
+		for ((i, layer) in layers.withIndex()) {
+			val shader = layer.glass ?: continue
+			shader.setLocalMatrix(glassMatrix)
+			glassPaint.shader = shader
+			glassPaint.alpha = if (i == 0) 255 else (layer.alpha * 255).toInt()
+			canvas.drawRoundRect(box, radius, radius, glassPaint)
+		}
+	}
 
 	private suspend fun load(ref: ImageRef): Art? = withContext(Dispatchers.Default) {
 		val app = context.app
@@ -101,13 +128,15 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 		p.shader = ease(0f, H.toFloat(), 0f, H * .3f, 0f, .95f)
 		c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
 
+		val soft = shrink(source).also { blur(it, 9, 42) }
+		val glass = shrink(sharp).also { blur(it, 3, 125) }
+		Art(upload(sharp), upload(soft), upload(glass))
+	}
+
+	private fun shrink(source: Bitmap): Bitmap {
 		var small = source
 		while (small.width > SW * 2) small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
-		val soft = Bitmap.createBitmap(SW, SH, Bitmap.Config.ARGB_8888)
-		soft.setHasAlpha(false)
-		drawCropped(Canvas(soft), small, SW, SH)
-		blur(soft)
-		Art(upload(sharp), upload(soft))
+		return Bitmap.createBitmap(SW, SH, Bitmap.Config.ARGB_8888).also { it.setHasAlpha(false); drawCropped(Canvas(it), small, SW, SH) }
 	}
 
 	/** Degradado con curva suave: uno lineal deja una línea visible donde termina. */
@@ -131,16 +160,17 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 	/** En memoria de la GPU: no se copia al dibujar ni ocupa lugar del lado de Java. */
 	private fun upload(b: Bitmap): Bitmap = b.copy(Bitmap.Config.HARDWARE, false)?.also { b.recycle() } ?: b
 
-	private fun blur(b: Bitmap) {
+	/** [light] es el brillo final, en porcentaje. */
+	private fun blur(b: Bitmap, r: Int, light: Int) {
 		var a = IntArray(SW * SH)
 		var t = IntArray(SW * SH)
 		b.getPixels(a, 0, SW, 0, 0, SW, SH)
 		repeat(3) {
-			box(a, t, SW, SH, 9); box(t, a, SH, SW, 9)
+			box(a, t, SW, SH, r); box(t, a, SH, SW, r)
 		}
 		for (i in a.indices) {
 			val p = a[i]
-			fun dim(shift: Int) = ((p shr shift and 255) * 42 / 100) shl shift
+			fun dim(shift: Int) = ((p shr shift and 255) * light / 100).coerceAtMost(255) shl shift
 			a[i] = 0xFF000000.toInt() or dim(16) or dim(8) or dim(0)
 		}
 		b.setPixels(a, 0, SW, 0, 0, SW, SH)

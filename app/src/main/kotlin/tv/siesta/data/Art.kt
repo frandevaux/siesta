@@ -7,8 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -56,10 +58,13 @@ class Art : ContentProvider() {
 		if (amount <= 0) return
 		val u = b.width / 100f
 		val y = b.height - 5 * u
-		val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt() }
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 		Canvas(b).run {
-			drawRoundRect(4.4f * u, y - .4f * u, 95.6f * u, y + 2.2f * u, u * 1.3f, u * 1.3f, paint)
-			paint.color = 0x66FFFFFF
+			val top = b.height - 19 * u
+			paint.shader = LinearGradient(0f, top, 0f, b.height.toFloat(), intArrayOf(0, 0x40000000, 0xA6000000.toInt()), null, Shader.TileMode.CLAMP)
+			drawRect(0f, top, b.width.toFloat(), b.height.toFloat(), paint)
+			paint.shader = null
+			paint.color = 0x59FFFFFF
 			drawRoundRect(5 * u, y, 95 * u, y + 1.8f * u, u, u, paint)
 			paint.color = Color.WHITE
 			drawRoundRect(5 * u, y, (5 + 90 * amount.coerceIn(.03f, 1f)) * u, y + 1.8f * u, u, u, paint)
@@ -85,7 +90,7 @@ class Art : ContentProvider() {
 	companion object {
 		private val SAFE = Regex("[A-Za-z0-9-]+")
 		private const val NEW = "new"
-		private fun file(context: Context, uri: Uri) = context.cacheDir.resolve("art/${uri.pathSegments.joinToString("-")}.jpg")
+		private fun file(context: Context, uri: Uri) = context.cacheDir.resolve("art/2-${uri.pathSegments.joinToString("-")}.jpg")
 
 		/** El último tramo dice qué dibujar encima: el cartel de nuevo o el porcentaje visto. */
 		fun uri(i: Item, recent: Boolean): Uri? = i.landscape?.let { r ->

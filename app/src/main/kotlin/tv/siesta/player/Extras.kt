@@ -1,8 +1,14 @@
 package tv.siesta.player
 
 import android.content.Context
+import android.graphics.Color
 import android.media.MediaMetadata
 import android.media.session.MediaSession
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import androidx.media3.common.text.Cue
 import android.media.session.PlaybackState
 import androidx.media3.common.Player
 import tv.siesta.data.Item
@@ -44,4 +50,17 @@ class MediaControls(context: Context, private val player: Player, onNext: () -> 
 	}
 
 	fun release() { session.isActive = false; session.release() }
+}
+
+/** Sombra difusa en vez de contorno, como en los servicios de streaming. Media3 solo trae una corta y corrida a un costado. */
+fun Cue.softened(radius: Float, drop: Float, lift: Boolean): Cue {
+	val plain = text ?: return this
+	return buildUpon().setText(SpannableString(plain).apply { setSpan(SoftShadow(radius, drop), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }).apply {
+		// WebVTT los apoya en el borde mismo de la pantalla; sin renglón fijo respetan el margen, como los SRT
+		if (lift && lineType == Cue.LINE_TYPE_NUMBER && line == -1f) setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+	}.build()
+}
+
+private class SoftShadow(private val radius: Float, private val drop: Float) : CharacterStyle() {
+	override fun updateDrawState(paint: TextPaint) = paint.setShadowLayer(radius, 0f, drop, Color.BLACK)
 }

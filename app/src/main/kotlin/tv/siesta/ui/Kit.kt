@@ -1,9 +1,11 @@
 package tv.siesta.ui
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
@@ -99,9 +101,11 @@ class Spring(var value: Float = 0f, private val speed: Float = 14f, private val 
 	}
 }
 
-/** Botón en píldora: translúcido en reposo, blanco y apenas más grande con foco. */
-class Pill(context: Context, text: String, private val action: (Pill) -> Unit) : TextView(context) {
-	private val bg = GradientDrawable().apply { cornerRadius = 999f; setColor(IDLE) }
+/** Botón en píldora: vidrio esmerilado en reposo, blanco y apenas más grande con foco. */
+open class Pill(context: Context, text: String, private val action: (Pill) -> Unit) : TextView(context) {
+	private val backdrop = (context as? MainActivity)?.backdrop
+	private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val box = RectF()
 	private val grow = Spring(0f, 20f, .004f) { v -> scaleX = 1 + .06f * v; scaleY = scaleX }
 
 	init {
@@ -111,22 +115,54 @@ class Pill(context: Context, text: String, private val action: (Pill) -> Unit) :
 		includeFontPadding = false
 		gravity = Gravity.CENTER
 		setTextColor(TEXT)
-		background = bg
 		minWidth = dp(44)
 		setPadding(dp(22), 0, dp(22), 0)
 		isFocusable = true
 		isFocusableInTouchMode = true
+		// El de Android pintaría un recuadro propio sobre el foco
+		defaultFocusHighlightEnabled = false
 		setOnClickListener { action(this) }
+	}
+
+	override fun onAttachedToWindow() { super.onAttachedToWindow(); backdrop?.overlays?.add(this) }
+	override fun onDetachedFromWindow() { backdrop?.overlays?.remove(this); super.onDetachedFromWindow() }
+
+	override fun onDraw(canvas: Canvas) {
+		box.set(0f, 0f, width.toFloat(), height.toFloat())
+		val r = height / 2f
+		if (isFocused) paint.color = Color.WHITE else if (backdrop != null) {
+			backdrop.drawGlass(canvas, this, box, r)
+			paint.color = VEIL
+		} else paint.color = OVER_VIDEO
+		canvas.drawRoundRect(box, r, r, paint)
+		super.onDraw(canvas)
 	}
 
 	override fun onFocusChanged(focused: Boolean, direction: Int, previous: android.graphics.Rect?) {
 		super.onFocusChanged(focused, direction, previous)
-		bg.setColor(if (focused) Color.WHITE else IDLE)
 		setTextColor(if (focused) Color.BLACK else TEXT)
 		grow.to(if (focused) 1f else 0f)
+		invalidate()
 	}
 
-	private companion object { const val IDLE = 0x33FFFFFF }
+	private companion object {
+		const val VEIL = 0x2EFFFFFF
+		/** El video no se puede desenfocar: va en otra capa, por debajo de la app. */
+		const val OVER_VIDEO = 0xB35A5A5E.toInt()
+	}
+}
+
+/** Redondo, con tres puntos. */
+class DotsPill(context: Context, label: String, action: () -> Unit) : Pill(context, "", { action() }) {
+	private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+
+	init { contentDescription = label; setPadding(0, 0, 0, 0) }
+
+	override fun onDraw(canvas: Canvas) {
+		super.onDraw(canvas)
+		dot.color = currentTextColor
+		for (i in -1..1) canvas.drawCircle(width / 2f + i * dp(6.5f), height / 2f, dp(2f), dot)
+	}
 }
 
 fun formatRuntime(ms: Long): String {

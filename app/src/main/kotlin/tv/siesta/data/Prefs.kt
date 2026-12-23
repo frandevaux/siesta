@@ -38,6 +38,15 @@ class Prefs(context: Context) {
 	fun removeMix(id: String) { mixed = (mixes - id).joinToString(",") }
 	fun clearMixes() { mixed = "" }
 
+	/** Carrusel: lo último que se mostró y la tanda ya elegida para la próxima vez. */
+	private var seen by Value("")
+	private var upcoming by Value("")
+	val seenFeatured get() = seen.split(',').filter { it.isNotEmpty() }
+	val nextFeatured get() = upcoming.split(',').filter { it.isNotEmpty() }
+	fun shownFeatured(ids: List<String>) { seen = markSeen(seenFeatured, ids).joinToString(",") }
+	fun planFeatured(ids: List<String>) { upcoming = ids.joinToString(",") }
+	fun clearFeatured() { seen = ""; upcoming = "" }
+
 	private companion object { const val REMUX = "remux" }
 }
 
@@ -65,3 +74,17 @@ fun bestRate(modes: List<DisplayRate>, current: DisplayRate, fps: Float): Displa
 	return modes.filter { it.width == current.width && it.height == current.height && error(it) < .06f }
 		.minWithOrNull(compareBy({ (error(it) * 100).toInt() }, { it.rate }))
 }
+
+
+const val FEATURED = 6
+
+/**
+ * Lo mostrado, de lo más reciente a lo más viejo. El primero de la tanda es el que más se vio y los demás van al
+ * revés: así, en una biblioteca chica, cada vez encabeza el siguiente.
+ */
+fun markSeen(seen: List<String>, shown: List<String>) = (shown.take(1) + shown.drop(1).reversed() + (seen - shown.toSet())).take(60)
+
+/** Elige la próxima tanda del carrusel: primero lo que no se mostró y después lo que hace más que no aparece. */
+fun pickFeatured(candidates: List<Item>, seen: List<String>, skip: Set<String>): List<Item> =
+	candidates.filter { it.backdrop != null && it.id !in skip }
+		.sortedByDescending { seen.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(FEATURED)

@@ -51,6 +51,7 @@ abstract class Page(protected val host: MainActivity) : ViewGroup(host), Screen 
 	protected open val headerHeight = dp(360)
 	private val rowGap = dp(18)
 	private var section = -1
+	protected val atTop get() = section < 0
 	private var current = false
 	private var backdrop: ImageRef? = null
 	private val scroll = Spring(0f, 11f) { applyScroll(it) }

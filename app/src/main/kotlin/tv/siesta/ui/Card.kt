@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -29,6 +30,10 @@ class CardSpec private constructor(c: Context, val style: RowStyle) {
 	val gap = c.dp(when (style) { RowStyle.SEASON -> 10; else -> 20 })
 	val height = imageH + c.dp(when (style) { RowStyle.LANDSCAPE -> 46; RowStyle.EPISODE -> 92; RowStyle.POSTER -> 30; RowStyle.PERSON -> 44; RowStyle.SEASON -> 0 })
 	val step = imageW + gap
+	/** Oscurece de a poco el tercio de abajo de la imagen. */
+	val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		shader = LinearGradient(0f, imageH - c.dp(38f), 0f, imageH.toFloat(), intArrayOf(0, 0x40000000, 0xA6000000.toInt()), null, Shader.TileMode.CLAMP)
+	}
 	val radius = when (style) { RowStyle.PERSON, RowStyle.SEASON -> imageH / 2f; else -> c.dp(10f) }
 	val growth = when (style) { RowStyle.POSTER -> .09f; RowStyle.SEASON -> .05f; else -> .08f }
 
@@ -207,10 +212,9 @@ class Card(context: Context, private val spec: CardSpec) : View(context) {
 		val m = dp(10f)
 		val t = dp(4f)
 		val y = rect.bottom - m
-		val o = dp(1f)
-		fill.color = 0x80000000.toInt()
-		c.drawRoundRect(m - o, y - t - o, rect.right - m + o, y + o, t, t, fill)
-		fill.color = 0x40FFFFFF
+		// Un sombreado suave en vez de un borde, para que se lea sobre imágenes claras
+		c.drawRoundRect(rect, spec.radius, spec.radius, spec.shade)
+		fill.color = 0x59FFFFFF
 		c.drawRoundRect(m, y - t, rect.right - m, y, t / 2, t / 2, fill)
 		fill.color = Color.WHITE
 		c.drawRoundRect(m, y - t, m + (rect.right - 2 * m) * progress.coerceAtLeast(.03f), y, t / 2, t / 2, fill)

@@ -26,4 +26,17 @@ class PrefsTests : FunSpec({
 		sameLanguage(null, "es") shouldBe false
 		sameLanguage("", "") shouldBe false
 	}
+	test("el carrusel elige primero lo que no se mostró y después lo más viejo") {
+		fun title(id: String, backdrop: Boolean = true) = parseItem(org.json.JSONObject("""{"Id":"$id","Name":"$id","Type":"Movie"${if (backdrop) ""","BackdropImageTags":["t"]""" else ""}}"""))
+		val all = ('a'..'j').map { title("$it") }
+		pickFeatured(all, listOf("a", "b", "c"), emptySet()).map { it.id } shouldBe listOf("d", "e", "f", "g", "h", "i")
+		pickFeatured(all.take(7), listOf("a", "b", "c", "d"), emptySet()).map { it.id } shouldBe listOf("e", "f", "g", "d", "c", "b")
+		pickFeatured(all.take(3) + title("z", false), emptyList(), setOf("b")).map { it.id } shouldBe listOf("a", "c")
+	}
+	test("con pocos títulos, el carrusel arranca cada vez con uno distinto") {
+		val all = ('a'..'f').map { parseItem(org.json.JSONObject("""{"Id":"$it","Name":"$it","Type":"Movie","BackdropImageTags":["t"]}""")) }
+		var seen = emptyList<String>()
+		List(6) { pickFeatured(all, seen, emptySet()).map { it.id }.also { seen = markSeen(seen, it) }.first() } shouldBe listOf("a", "b", "c", "d", "e", "f")
+		markSeen(List(60) { "x$it" }, listOf("a", "b")).size shouldBe 60
+	}
 })
