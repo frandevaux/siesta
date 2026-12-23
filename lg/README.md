@@ -2,7 +2,7 @@
 
 Cliente no oficial de [Jellyfin](https://jellyfin.org) para televisores LG con webOS. Es la versión web de [Siesta para Google TV](../README.md): mismo diseño, mismas pantallas y mismo comportamiento. Está hecha en JavaScript, sin framework, y pesa unos 250 KB.
 
-> **Experimental.** La 0.4.0 se usó en un televisor LG real; la 0.5.0 se probó solo en Chrome de escritorio; más abajo está lo que [falta comprobar](#qué-falta-probar).
+> **Experimental.** La 0.4.0 se usó en un televisor LG real; la 0.6.0 se probó solo en Chrome de escritorio; más abajo está lo que [falta comprobar](#qué-falta-probar).
 
 ![Inicio](docs/inicio.jpg)
 

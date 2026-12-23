@@ -13,7 +13,7 @@
 
 Siesta es una app **no oficial**, hecha en Kotlin con vistas nativas y pensada para equipos con poca memoria, como el Chromecast con Google TV. El APK pesa entre 6 y 7 MB. Por ahora la interfaz está solo en español.
 
-También hay una [versión para teles LG](lg/README.md), **experimental**: la 0.4.0 se usó en una tele real; la 0.5.0 se probó solo en Chrome de escritorio.
+También hay una [versión para teles LG](lg/README.md), **experimental**: la 0.4.0 se usó en una tele real; la 0.6.0 se probó solo en Chrome de escritorio.
 
 | | |
 |---|---|
@@ -109,7 +109,7 @@ Siesta is an **unofficial**, lightweight, native Jellyfin client for Google TV a
 - Endless shuffle for a series or collection, without touching your watch history.
 - Sleep timer that can also turn the screen off.
 
-An **experimental** [LG webOS version](lg/README.md) is also available. Version 0.4.0 ran on a real TV; 0.5.0 has only been tested in desktop Chrome.
+An **experimental** [LG webOS version](lg/README.md) is also available. Version 0.4.0 ran on a real TV; 0.6.0 has only been tested in desktop Chrome.
 
 To install it on Android, download [`siesta-arm32.apk`](https://github.com/frandevaux/siesta/releases/latest/download/siesta-arm32.apk) (Chromecast with Google TV and most TVs) or [`siesta-arm64.apk`](https://github.com/frandevaux/siesta/releases/latest/download/siesta-arm64.apk), then sideload it with Downloader or `adb install`. It needs Android 8 or later. Sign in with Quick Connect or with your username and password.
 
