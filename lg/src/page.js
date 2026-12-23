@@ -1,5 +1,5 @@
 import { image } from './api.js'
-import { appear, el, focus, focused, hasFocus, move, step, still } from './dom.js'
+import { appear, el, focus, focused, glaze, hasFocus, move, step, still } from './dom.js'
 import { runtime } from './models.js'
 import { RowView } from './rows.js'
 
@@ -31,8 +31,11 @@ export class Hero {
 		this.buttons.textContent = ''
 		for (const p of pills) this.buttons.appendChild(p)
 		if (i >= 0) this.focus(Math.min(i, pills.length - 1))
+		this.align()
 	}
 
+	/** Sin argumento, en la misma posición que antes. */
+	align(y = this.y || 0) { this.y = y; glaze(this.buttons, y) }
 	focus(i = 0) { return focus(this.buttons.children[i]) }
 	move(d) { return step(this.buttons, d) }
 
@@ -98,6 +101,7 @@ export class Page {
 		this.y = y
 		move(this.body, 0, -y)
 		this.header.el.style.opacity = Math.max(0, 1 - y / 380)
+		if (this.header.align && y < 380) this.header.align(y)
 		// Lo que queda asomado arriba se desvanece en vez de verse cortado
 		this.rows.forEach((r, i) => { r.el.style.opacity = Math.max(0, Math.min(1, (this.tops[i] + r.height - y - 48) / 120)) })
 		if (this.current) this.host.scrolled(this, y)
@@ -170,6 +174,7 @@ export class Page {
 		this.current = true
 		this.el.style.display = ''
 		if (animate) appear(this.el)
+		if (this.header.align) this.header.align()
 		this.host.backdrop.show(this.backdrop, this.section >= 0)
 		this.updateLoading()
 		this.host.scrolled(this, this.y)

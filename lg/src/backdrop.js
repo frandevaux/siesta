@@ -5,7 +5,8 @@ const W = 1920, H = 1080, SW = 192, SH = 108
 
 /**
  * Fondo a pantalla completa, único para toda la app. Cada imagen se prepara una vez en dos versiones con los
- * degradados ya incluidos (nítida y desenfocada), así en reposo se compone una sola capa.
+ * degradados ya incluidos (nítida y desenfocada), así en reposo se compone una sola capa. Una tercera, chica, es el
+ * vidrio esmerilado de los botones: hace lo mismo que backdrop-filter sin su costo por cuadro.
  */
 export class Backdrop {
 	constructor(parent) {
@@ -36,6 +37,11 @@ export class Backdrop {
 	blur(on) { if (on !== this.blurred) { this.blurred = on; this.present() } }
 
 	present() {
+		const glass = this.art && this.art.glass
+		if (glass !== this.glass) {
+			this.glass = glass
+			this.el.parentNode.style.setProperty('--glass', glass ? `url(${glass.src})` : 'none')
+		}
 		const next = this.art && (this.blurred ? this.art.soft : this.art.sharp)
 		if (next === this.shown) return
 		const old = this.shown
@@ -81,7 +87,7 @@ function load(ref) {
 		const img = new Image()
 		img.crossOrigin = 'anonymous'
 		img.onerror = fail
-		img.onload = () => {
+		img.onload = async () => {
 			const sharp = canvas(W, H)
 			const g = sharp.getContext('2d', { alpha: false })
 			cover(g, img, W, H)
@@ -94,7 +100,19 @@ function load(ref) {
 			// Un poco más grande que el lienzo, para que el desenfoque no oscurezca los bordes
 			s.translate(-20, -11)
 			cover(s, img, SW + 40, SH + 22)
-			done({ sharp, soft })
+
+			const pane = canvas(SW, SH)
+			const p = pane.getContext('2d', { alpha: false })
+			p.filter = 'blur(5px)'
+			p.drawImage(sharp, 0, 0, SW, SH)
+			p.filter = 'none'
+			p.fillStyle = 'rgba(255,255,255,.18)'
+			p.fillRect(0, 0, SW, SH)
+			const glass = new Image()
+			glass.src = pane.toDataURL()
+			// Decodificada de antemano, para que el botón no parpadee al cambiar
+			await glass.decode().catch(() => {})
+			done({ sharp, soft, glass })
 		}
 		img.src = image(ref, W, H)
 	})

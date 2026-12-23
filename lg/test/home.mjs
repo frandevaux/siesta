@@ -1,0 +1,197 @@
+// Ingreso con contraseña, carrusel, botones esmerilados y tarjetas, contra un Jellyfin simulado. Uso: npm run e2e:home
+import { createServer } from 'node:http'
+import { execFileSync } from 'node:child_process'
+import { start } from './browser.mjs'
+
+const picture = filter => execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', filter, '-frames:v', '1', '-f', 'mjpeg', '-q:v', '2', '-'])
+const images = {
+	white: picture('color=white:s=960x540'),
+	// Colores que cambian a lo largo de la pantalla: un vidrio corrido se nota
+	color: picture("color=black:s=960x540,format=gbrp,geq=r='255*X/W':g='255*(1-X/W)':b='255*Y/H'"),
+}
+const T = 1e7
+const title = n => ({ Id: `m${n}`, Type: n % 4 ? 'Movie' : 'Series', Name: `Título ${n}`, ProductionYear: 2000 + n % 25, RunTimeTicks: 6000 * T, Overview: 'Una sinopsis.', Genres: ['Drama'], BackdropImageTags: ['b'], ImageTags: { Primary: 'p' }, UserData: { Played: n % 5 === 0 } })
+let size = 120
+const library = () => Array.from({ length: size }, (_, i) => title(i + 1))
+const RESUME = ['m1', 'm2', 'm3']
+let slow = 0
+let quick = true, asked = [], logins = []
+
+const server = createServer(async (q, r) => {
+	for (const h of ['Origin', 'Headers', 'Methods']) r.setHeader(`Access-Control-Allow-${h}`, h === 'Headers' ? '*, authorization, content-type' : '*')
+	if (q.method === 'OPTIONS') return r.writeHead(204).end()
+	let body = ''
+	for await (const c of q) body += c
+	const { pathname: p, searchParams: s } = new URL(q.url, 'http://x')
+	const json = o => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify(o)) }
+	const no = code => r.writeHead(code).end()
+	if (p.includes('/Images/')) { r.setHeader('Content-Type', 'image/jpeg'); return r.end(p.includes('/Backdrop') && !/\/m[1-4]\b/.test(p) ? images.color : images.white) }
+	if (p === '/System/Info/Public') return json({ Id: 'x' })
+	if (p === '/QuickConnect/Initiate') return quick ? json({ Code: '123456', Secret: 's' }) : no(401)
+	if (p === '/QuickConnect/Connect') return json({ Authenticated: false })
+	if (p === '/Users/AuthenticateByName') { const b = JSON.parse(body); logins.push(b); return b.Username === 'ana' && b.Pw === 'secreta-123' ? json({ AccessToken: 't', User: { Id: 'u' } }) : no(401) }
+	if (p === '/UserItems/Resume') return json({ Items: s.get('parentId') ? [] : RESUME.map((id, i) => ({ ...title(i + 1), Type: 'Movie', Id: id, UserData: { PlaybackPositionTicks: (i + 1) * 1500 * T } })) })
+	if (p === '/Items' && s.get('sortBy') === 'Random') {
+		asked.push(Object.fromEntries(s))
+		if (slow) await new Promise(r => setTimeout(r, slow))
+		const out = (s.get('excludeItemIds') || '').split(',')
+		return json({ Items: library().filter(i => !out.includes(i.Id) && !(s.get('isPlayed') === 'false' && i.UserData.Played)).sort(() => Math.random() - .5).slice(0, Number(s.get('limit'))) })
+	}
+	if (p === '/Items' && s.get('includeItemTypes') === 'Movie') return json({ Items: library().slice(0, 30) })
+	const one = /^\/Items\/m(\d+)$/.exec(p)
+	if (one) return json(title(Number(one[1])))
+	json({ Items: [] })
+}).listen(0, '127.0.0.1')
+await new Promise(r => server.once('listening', r))
+
+const { page, key, shot, on, until, check, expected, fail, end } = await start('home')
+expected.push('401')
+const heading = () => page.textContent('.login-title')
+const help = () => page.textContent('.login-help')
+const shown = () => page.evaluate(() => host.home.featured.map(i => i.id))
+const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('featured') || '{}'))
+const ready = () => until(() => { const b = JSON.parse(localStorage.getItem('featured') || '{}'); return host.home && host.home.featured.length && b.next && !b.used })
+const reopen = async () => { await page.reload(); await until(() => window.host && host.home && host.home.featured.length); const ids = await shown(); await ready(); return ids }
+
+/** Color medio de un cuadradito de la pantalla. */
+async function colors(points) {
+	const png = (await page.screenshot()).toString('base64')
+	return page.evaluate(async ([png, points]) => {
+		const img = new Image()
+		img.src = `data:image/png;base64,${png}`
+		await img.decode()
+		const c = document.createElement('canvas')
+		c.width = 1920; c.height = 1080
+		const g = c.getContext('2d')
+		g.drawImage(img, 0, 0)
+		return points.map(([x, y]) => {
+			const d = g.getImageData(x - 3, y - 3, 6, 6).data
+			return [0, 1, 2].map(k => { let t = 0; for (let i = k; i < d.length; i += 4) t += d[i]; return t / 36 })
+		})
+	}, [png, points])
+}
+/** En el borde interior de cada botón sin foco se tiene que ver el fondo de ese mismo lugar, 18% más blanco. */
+async function frosted(selector) {
+	const boxes = await page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => !e.classList.contains('on')).map(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top, r.bottom].map(Math.round) }), selector)
+	const c = await colors([].concat(...boxes.map(([x, top, bottom]) => [[x, top + 9], [x, top - 9], [x, bottom - 9], [x, bottom + 9]])))
+	let worst = 0
+	for (let i = 0; i < c.length; i += 2) for (let k = 0; k < 3; k++) worst = Math.max(worst, Math.abs(c[i][k] - (c[i + 1][k] * .82 + 255 * .18)))
+	return { count: boxes.length, worst: Math.round(worst) }
+}
+
+try {
+	// Ingreso
+	await key('Enter'); await page.keyboard.type(`127.0.0.1:${server.address().port}`); await key('Enter')
+	await until(() => document.querySelector('.login-code').textContent === '123456')
+	check('código con las dos salidas', await page.evaluate(() => [...document.querySelectorAll('.login .pill')].map(e => e.textContent).join()) === 'Usar contraseña,Cambiar servidor' && await on() === 'Usar contraseña')
+	await shot('1-codigo')
+	await key('ArrowRight'); check('derecha llega a Cambiar servidor', await on() === 'Cambiar servidor')
+	await key('Enter'); check('Cambiar servidor', await heading() === 'Tu servidor Jellyfin')
+	await key('Enter', 2); await until(() => /Quick/.test(document.querySelector('.login-title').textContent))
+	await key('Enter'); check('Usar contraseña', await heading() === 'Iniciar sesión')
+	await key('Escape'); check('Atrás vuelve al código', await until(() => /Quick/.test(document.querySelector('.login-title').textContent)))
+	await key('Enter'); await key('ArrowDown', 2); await key('ArrowRight')
+	check('flechas: usuario, contraseña, botones', await on() === 'Usar Quick Connect', await on())
+	await key('ArrowUp', 2); await key('Enter')
+	await page.keyboard.type('ana'); await key('Enter')
+	check('Enter en el usuario pasa a la contraseña', await page.evaluate(() => document.activeElement.type === 'password'))
+	await page.keyboard.type('mala'); await key('Enter')
+	check('contraseña incorrecta', await until(() => document.querySelector('.login-help').textContent === 'Usuario o contraseña incorrectos.') && await page.evaluate(() => document.querySelector('[type=password]').value === ''), await help())
+	await shot('2-contrasena')
+	await key('Enter'); await page.keyboard.type('secreta-123'); await key('Enter')
+	check('entra', await until(() => document.querySelector('.hero .pill')) && logins.length === 2)
+	check('la contraseña no queda guardada', !(await page.evaluate(() => JSON.stringify(localStorage) + document.documentElement.outerHTML)).includes('secreta-123'))
+
+	// Carrusel
+	check('primera vez: carrusel y foco en Reproducir', (await shown()).length === 6 && await on() === 'Reproducir', await on())
+	await ready()
+	const f = asked[0]
+	check('pide al azar, con fondo y sin ver', f.sortBy === 'Random' && f.imageTypes === 'Backdrop' && f.isPlayed === 'false' && f.includeItemTypes === 'Movie,Series', JSON.stringify(f))
+	const seen = [...await shown()]
+	let repeated = 0, instant = true, busy = false
+	for (let n = 0; n < 9; n++) {
+		const waiting = (await stored()).next.map(i => i.Id)
+		const now = await reopen()
+		instant = instant && now.join() === waiting.join()
+		repeated += now.filter(i => seen.includes(i)).length
+		busy = busy || now.some(i => RESUME.includes(i))
+		seen.push(...now)
+	}
+	check('10 aperturas: 60 títulos distintos', repeated === 0 && seen.length === 60, `${repeated} repetidos`)
+	check('al abrir muestra la tanda guardada', instant)
+	check('nada de Seguir viendo', !busy)
+	await reopen()
+	check('recuerda los últimos 60', (await stored()).shown.length === 60)
+
+	const leave = ms => page.evaluate(async ms => {
+		const real = Date.now
+		let hidden = true
+		Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+		document.dispatchEvent(new Event('visibilitychange'))
+		hidden = false
+		Date.now = () => real() + ms
+		document.dispatchEvent(new Event('visibilitychange'))
+		Date.now = real
+	}, ms)
+	let before = await shown()
+	await leave(14 * 60000); await page.waitForTimeout(500)
+	check('volver a los 14 minutos no cambia el carrusel', (await shown()).join() === before.join())
+	await leave(15 * 60000); await page.waitForTimeout(500); await ready()
+	const after = await shown()
+	check('volver a los 15 minutos lo cambia', after.length === 6 && !after.some(i => before.includes(i)), after.join())
+
+	size = 11 // quedan 8 sin contar lo empezado: hay que aflojar los filtros
+	await page.evaluate(() => localStorage.removeItem('featured'))
+	const few = await reopen()
+	check('biblioteca chica: completa con lo ya visto', few.length === 6 && !few.some(i => RESUME.includes(i)), few.join())
+	const next = await reopen()
+	check('biblioteca chica: la tanda siguiente no es la misma', next.length === 6 && next.slice().sort().join() !== few.slice().sort().join(), next.join())
+	size = 120
+	await page.evaluate(() => { host.home.featured[0].id = 'm1'; host.home.sync() })
+	check('un destacado empezado retoma donde quedó', await page.evaluate(() => host.home.featured[0].positionMs) === 1500000)
+
+	// Vidrio
+	const solid = async id => { await page.evaluate(id => { host.home.featured = [{ ...host.home.featured[0], id, name: 'Vidrio', backdrop: { itemId: id, type: 'Backdrop', tag: 'b' } }]; host.home.index = 0; host.home.turn(0) }, id); await page.waitForTimeout(1200) }
+	await solid('m7')
+	let g = await frosted('.hero .pill')
+	check('botones de Inicio: se ve el fondo de su lugar', g.count === 1 && g.worst < 14, JSON.stringify(g))
+	await shot('3-vidrio')
+	check('sin backdrop-filter', await page.evaluate(() => [...document.querySelectorAll('*')].every(e => ['none', undefined].includes(getComputedStyle(e).backdropFilter))))
+	check('el botón enfocado sigue blanco', await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.pill.on')); return s.backgroundColor === 'rgb(255, 255, 255)' && s.backgroundImage === 'none' }))
+	await solid('m4'); await shot('4-vidrio-fondo-blanco')
+	await solid('m7'); await key('ArrowRight'); await key('Enter')
+	await until(() => host.pages.length === 2); await page.waitForTimeout(1200)
+	g = await frosted('.page:not([style*="none"]) .hero .pill')
+	check('botones de la ficha', g.count >= 2 && g.worst < 14, JSON.stringify(g))
+	await key('Escape')
+
+	// Tarjetas
+	await key('ArrowDown'); await until(() => document.querySelectorAll('.landscape .bar').length === 3 && [...document.querySelectorAll('.landscape img')].every(i => i.classList.contains('ready')))
+	const bar = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.bar')); return [s.boxShadow, s.borderTopWidth, s.backgroundColor].join() })
+	check('barra sin borde y pista blanca translúcida', bar === 'none,0px,rgba(255, 255, 255, 0.35)', bar)
+	await page.waitForTimeout(600)
+	const box = await page.evaluate(() => { const r = document.querySelectorAll('.landscape .bar')[1].getBoundingClientRect(); return [r.left, r.right, r.top + r.height / 2].map(Math.round) })
+	const [fill, rail] = await colors([[box[0] + 20, box[2]], [box[1] - 20, box[2]]])
+	check('sobre una imagen blanca se distingue lo visto', fill[0] > 245 && rail[0] < 185, `${fill} / ${rail}`)
+	await shot('5-barra')
+	await key('Escape'); await key('ArrowUp'); await key('ArrowRight'); await until(() => document.querySelector('.grid .card')); await page.waitForTimeout(1200)
+	check('los filtros llevan vidrio alineado', await page.evaluate(() => [...document.querySelectorAll('.filters .pill')].every(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return /^url/.test(s.backgroundImage) && s.backgroundPosition === `${-Math.round(r.left)}px ${-Math.round(r.top)}px` })))
+	await shot('6-filtros')
+
+	// Cierre de sesión y servidor sin Quick Connect
+	quick = false
+	slow = 400
+	size = 5 // no alcanza: después de esta respuesta pediría más
+	asked = []
+	await page.evaluate(() => { localStorage.removeItem('featured'); host.home.prepare() })
+	await page.waitForTimeout(150)
+	await page.evaluate(() => host.sessionExpired())
+	check('cerrar sesión borra los destacados', await page.evaluate(() => localStorage.getItem('featured')) === null)
+	await page.waitForTimeout(700)
+	check('con la sesión cerrada no sigue pidiendo ni guarda nada', asked.length === 1 && await page.evaluate(() => localStorage.getItem('featured')) === null, String(asked.length))
+	check('sin Quick Connect pasa directo a la contraseña', await until(() => document.querySelector('.login-title').textContent === 'Iniciar sesión') && /no tiene Quick Connect/.test(await help()), await help())
+	await key('Escape')
+	check('ahí Atrás lleva a cambiar de servidor', await heading() === 'Tu servidor Jellyfin', await heading())
+} catch (e) { fail(e) }
+server.close()
+await end()

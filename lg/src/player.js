@@ -547,9 +547,12 @@ export class Player {
 		if (s && s.audio.length > 1) add('Audio', () => this.pickAudio())
 		if (this.item && this.item.chapters.length > 1) add('Capítulos', () => this.pickChapter())
 		if (this.ambient || this.sleepMinutes) add(this.sleepMinutes ? '✓  Temporizador' : 'Temporizador', () => this.pickSleep())
-		add('Más', () => this.more())
 		if (this.ambient) add('Siguiente', () => this.playNext())
 		else if (this.next) add(this.next.isEpisode ? 'Siguiente episodio' : 'Siguiente', () => this.playNext())
+		const more = this.buttons.appendChild(pill('', () => this.more()))
+		more.classList.add('small', 'more')
+		more.setAttribute('role', 'button')
+		more.setAttribute('aria-label', 'Más opciones')
 		if (had) focus(this.line)
 	}
 

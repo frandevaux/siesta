@@ -22,6 +22,8 @@ const find = (type, name) => page.evaluate(async ([type, name]) => {
 
 try {
 	check('inicio', await until(() => document.querySelector('.hero .pill') && document.querySelector('.backdrop canvas.in')))
+	// El carrusel es al azar: para la captura se busca siempre el mismo título
+	await page.evaluate(() => { for (let i = 0; i < 6 && !/Living Dead/.test(host.home.featured[host.home.index].name); i++) host.home.turn(1) })
 	await shot('inicio')
 	await key('ArrowUp'); await key('ArrowRight'); await until(() => document.querySelector('.grid .card'))
 	await key('ArrowDown'); await key('ArrowRight'); await shot('peliculas')

@@ -97,6 +97,20 @@ export function reshuffle(items, last, random = Math.random) {
 /** Pone id primero, sin repetirlo. */
 export const recent = (ids, id, limit = 12) => [id, ...ids.filter(i => i !== id)].slice(0, limit)
 
+/**
+ * Destacados al azar. ask(soloSinVer, evitar, cantidad) le pregunta al servidor; cada vuelta afloja una condición
+ * hasta juntar los que hacen falta. Lo que está en "Seguir viendo" (busy) no entra nunca.
+ */
+export async function pickFeatured(ask, { busy, shown, now }, count = 6) {
+	const found = new Map()
+	for (const [unplayed, avoid] of [[true, shown], [false, shown], [false, now], [false, []]]) {
+		const skip = new Set([...busy, ...avoid, ...found.keys()])
+		for (const i of await ask(unplayed, [...skip], count - found.size)) if (!skip.has(i.Id) && found.size < count) found.set(i.Id, i)
+		if (found.size >= count) break
+	}
+	return [...found.values()]
+}
+
 /** El servidor no garantiza el orden cuando se piden ids sueltos. */
 export const inOrder = (list, ids) => list.slice().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id))
 

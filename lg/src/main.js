@@ -164,6 +164,7 @@ const host = {
 	back() {
 		if (this.player) return this.player.key('back', 0)
 		if (this.panel) return this.closePanel()
+		if (this.login && this.login.back()) return
 		if (this.login || !this.top) return leaveApp()
 		if (this.pages.length > 1) return this.pop()
 		const onNav = hasFocus(this.nav.el)
@@ -256,11 +257,16 @@ addEventListener('wheel', e => {
 }, { passive: true })
 
 // Al pasar a otra app o apagar la tele se libera el video y queda guardado el avance
+const RENEW = 15 * 60000
+let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
-	if (document.hidden) host.closePlayer()
-	else host.changed()
+	if (document.hidden) { hiddenAt = Date.now(); host.closePlayer(); return }
+	if (hiddenAt && Date.now() - hiddenAt >= RENEW && host.home) host.home.renew()
+	host.changed()
 })
 
 detect()
 if (!tv.onTv) window.host = host // para las pruebas en el navegador
 host.begin()
+// Con la tipografía cargada los botones cambian de ancho
+document.fonts.ready.then(() => { for (const p of host.all) if (p.header && p.header.align) p.header.align(); else if (p.scrollTo) p.scrollTo(p.y) })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clock, inOrder, parseItem, recent, reshuffle, runtime, sameLanguage, shiftLabel } from '../src/models.js'
+import { clock, inOrder, parseItem, pickFeatured, recent, reshuffle, runtime, sameLanguage, shiftLabel } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
 
@@ -18,6 +18,19 @@ test('mezclas recientes: la última primero, sin repetir y con límite', () => {
 	assert.deepEqual(recent(['a', 'b', 'c'], 'c'), ['c', 'a', 'b'])
 	assert.equal(recent(Array.from({ length: 12 }, (_, i) => `${i}`), 'x').length, 12)
 	assert.deepEqual(inOrder([{ Id: 'a' }, { Id: 'b' }], ['b', 'a']).map(i => i.Id), ['b', 'a'])
+})
+
+test('destacados: evita lo mostrado y lo empezado, y afloja de a poco si no alcanzan', async () => {
+	const seen = new Set(['c'])
+	const server = ids => async (unplayed, avoid, limit) => ids.filter(i => !avoid.includes(i) && !(unplayed && seen.has(i))).slice(0, limit).map(Id => ({ Id }))
+	const pick = async (ids, o, n) => (await pickFeatured(server(ids), { busy: new Set(), shown: [], now: [], ...o }, n)).map(i => i.Id)
+	const all = ['a', 'b', 'c', 'd', 'e', 'f']
+	assert.deepEqual(await pick(all, { busy: new Set(['a']), shown: ['b'] }, 3), ['d', 'e', 'f'])
+	assert.deepEqual(await pick(all, { busy: new Set(['a']), shown: ['b'] }, 4), ['d', 'e', 'f', 'c'], 'suma lo ya visto')
+	assert.deepEqual(await pick(all, { shown: all, now: ['a', 'b'] }, 3), ['c', 'd', 'e'], 'repite, pero no la tanda actual')
+	assert.deepEqual(await pick(['a', 'b'], { busy: new Set(['a']), shown: ['a', 'b'], now: ['b'] }, 3), ['b'], 'lo empezado no entra nunca')
+	// Aunque el servidor ignore la lista de exclusión
+	assert.deepEqual((await pickFeatured(async () => [{ Id: 'a' }, { Id: 'b' }], { busy: new Set(['a']), shown: [], now: [] }, 2)).map(i => i.Id), ['b'])
 })
 
 test('corrección de subtítulos', () => {

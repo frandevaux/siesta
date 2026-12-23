@@ -55,7 +55,11 @@ const post = async (path, query, body) => {
 	const text = await (await request('POST', url(path, query), { body })).text()
 	return text ? JSON.parse(text) : null
 }
-const user = () => ({ userId: session.userId })
+/** Si la sesión se cerró con una carga por la mitad, los pedidos que faltan no salen. */
+const user = () => {
+	if (!session.loggedIn) throw new Error('la sesión está cerrada')
+	return { userId: session.userId }
+}
 const items = async (path, query) => parseItems((await get(path, { ...user(), ...query })).Items)
 
 // Sesión
@@ -63,10 +67,9 @@ const items = async (path, query) => parseItems((await get(path, { ...user(), ..
 export const publicInfo = async server => (await request('GET', `${server}/System/Info/Public`, { timeout: 8000 })).json()
 export const quickConnectStart = () => post('/QuickConnect/Initiate')
 export const quickConnectReady = async secret => (await get('/QuickConnect/Connect', { secret })).Authenticated
-export async function quickConnectLogin(secret) {
-	const r = await post('/Users/AuthenticateWithQuickConnect', {}, { Secret: secret })
-	session.login(r.AccessToken, r.User.Id)
-}
+/** Las dos devuelven la credencial; la contraseña no se guarda en ningún lado. */
+export const quickConnectLogin = secret => post('/Users/AuthenticateWithQuickConnect', {}, { Secret: secret })
+export const passwordLogin = (name, password) => post('/Users/AuthenticateByName', {}, { Username: name, Pw: password })
 export const signOut = () => post('/Sessions/Logout').catch(() => {})
 
 // Biblioteca
@@ -108,11 +111,14 @@ export function parseHome(o) {
 		row('Favoritos', 'poster', parseItems(o.fav)),
 		row('Colecciones', 'poster', parseItems(o.sets)),
 	])
-	const pools = latest.map(l => l.items.filter(i => i.backdrop && !i.isEpisode && i.type !== 'Season'))
-	const featured = new Map()
-	for (let n = 0; n < 3; n++) for (const p of pools) if (p[n]) featured.set(p[n].id, p[n])
-	return { featured: [...featured.values()].slice(0, 6), rows }
+	return { upNext, rows }
 }
+
+/** Películas y series al azar con fondo, para el carrusel de Inicio. */
+export const featuredItems = async (unplayed, avoid, limit) => (await get('/Items', {
+	...user(), ...CARD, includeItemTypes: 'Movie,Series', recursive: true, sortBy: 'Random', imageTypes: 'Backdrop', fields: 'Overview,Genres',
+	limit, isPlayed: unplayed ? false : null, excludeItemIds: avoid.length ? avoid.join(',') : null,
+})).Items || []
 
 let lastHome = null
 const homeKey = () => `home-${session.userId}`
@@ -130,7 +136,9 @@ export function cachedHome() {
 
 /** Devuelve null si no cambió nada desde la última vez. */
 export async function refreshHome() {
+	const { token } = session
 	const data = await homeData()
+	if (session.token !== token) return null
 	const json = JSON.stringify(data)
 	if (json === lastHome) return null
 	const home = parseHome(data)

@@ -32,6 +32,7 @@ export function card(item, style) {
 		pic.appendChild(img)
 	}
 	const done = progress(item)
+	if (done > 0) el('fade', pic)
 	if (done > 0) el('', el('bar', pic)).style.width = `${Math.max(3, done * 100)}%`
 	else if (item.played && style !== 'person') el('check', pic)
 

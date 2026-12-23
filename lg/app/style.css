@@ -31,6 +31,13 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .pill { height: 84px; line-height: 84px; min-width: 88px; padding: 0 44px; margin-right: 24px; border-radius: 42px; font-size: 30px; font-weight: 600; text-align: center; white-space: pre; background: rgba(255, 255, 255, .2); transition: transform .2s ease-out }
 .pill.small { height: 68px; line-height: 68px; padding: 0 34px; margin-right: 20px; border-radius: 34px; font-size: 26px }
 .pill.on { background: #fff; color: #000; transform: scale(1.06) }
+/* Vidrio esmerilado: --glass la arma backdrop.js y glaze() la alinea con la pantalla */
+.hero .pill, .filters .pill { transition: transform .2s ease-out, background-image .45s ease-out }
+.hero .pill:not(.on), .filters .pill:not(.on) { background-color: rgba(255, 255, 255, .2); background-image: var(--glass, none); background-size: 1920px 1080px; background-repeat: no-repeat; text-shadow: 0 1px 6px rgba(0, 0, 0, .35) }
+/* El video no se puede desenfocar */
+.player .pill:not(.on) { background: rgba(44, 44, 46, .72); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .13) }
+.pill.more { position: relative; width: 68px; min-width: 68px; padding: 0; margin: 0 0 0 auto; flex-shrink: 0 }
+.pill.more::before { content: ''; position: absolute; left: 31px; top: 31px; width: 6px; height: 6px; border-radius: 3px; background: currentColor; box-shadow: -13px 0 currentColor, 13px 0 currentColor }
 
 /* Encabezado */
 .hero { position: absolute; left: 0; top: 0; width: 1920px; height: 720px; padding: 0 96px 52px; display: flex; flex-direction: column; justify-content: flex-end; transition: opacity .3s }
@@ -64,7 +71,8 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .pic img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; opacity: 0 }
 .pic img.ready { opacity: 1 }
 .pic .empty { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); max-height: 100%; overflow: hidden; text-align: center; font-size: 24px; font-weight: 400; color: rgba(245, 245, 247, .7) }
-.bar { position: absolute; left: 20px; right: 20px; bottom: 20px; height: 8px; border-radius: 4px; background: rgba(140, 140, 140, .8); box-shadow: 0 0 0 2px rgba(0, 0, 0, .5) }
+.fade { position: absolute; left: 0; right: 0; bottom: 0; height: 45%; border-radius: 0 0 20px 20px; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .18) 35%, rgba(0, 0, 0, .52) 72%, rgba(0, 0, 0, .65)) }
+.bar { position: absolute; left: 20px; right: 20px; bottom: 20px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .35) }
 .bar div { height: 8px; border-radius: 4px; background: #fff }
 .check { position: absolute; right: 16px; top: 16px; width: 36px; height: 36px; border-radius: 18px; background: rgba(0, 0, 0, .7) }
 .check::after { content: ''; position: absolute; left: 13px; top: 7px; width: 9px; height: 16px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(42deg) }
@@ -110,7 +118,9 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .login .field { width: 840px; margin-top: 52px }
 .login .field input { text-align: center }
 .login-code { margin-top: 60px; font: 700 152px/1.1 InterDisplay; letter-spacing: .12em; text-indent: .12em }
-.login .pill { margin: 60px 0 0 }
+.login .field.second { margin-top: 20px }
+.login-buttons { display: flex; margin-top: 60px }
+.login .pill { margin: 0 14px }
 
 /* Paneles y avisos */
 .scrim { background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center }
@@ -130,7 +140,7 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .player { overflow: hidden }
 .player video { object-fit: contain }
 .hidden { display: none !important }
-.subs { position: absolute; left: 160px; right: 160px; top: 60px; bottom: 76px; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; line-height: 1.28; pointer-events: none; text-shadow: 0 0 6px #000, 3px 3px 3px #000, -3px 3px 3px #000, 3px -3px 3px #000, -3px -3px 3px #000 }
+.subs { position: absolute; left: 160px; right: 160px; top: 60px; bottom: 76px; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-weight: 600; line-height: 1.18; letter-spacing: -.005em; color: #fff; pointer-events: none; text-shadow: 0 0 .07em rgba(0, 0, 0, .7), 0 .03em .1em rgba(0, 0, 0, .8), 0 .05em .5em rgba(0, 0, 0, .6) }
 .subs .top { order: -1; margin-bottom: auto }
 @keyframes spin { to { transform: rotate(360deg) } }
 .spinner { position: absolute; left: 916px; top: 496px; width: 88px; height: 88px; border: 8px solid rgba(255, 255, 255, .25); border-top-color: #fff; border-radius: 50%; display: none; pointer-events: none }

@@ -72,5 +72,12 @@ try {
 	check('segundo arranque desde la copia guardada', await page.evaluate(() => !!document.querySelector('.hero .pill')))
 	await page.evaluate(() => { host.sessionExpired() })
 	check('cerrar sesión vuelve al ingreso', await until(() => document.querySelector('.login')))
+	await key('Enter'); await key('Enter'); await page.keyboard.type('demo'); await key('Enter', 2)
+	check('usuario y contraseña', await until(() => document.querySelector('.hero .pill')))
+	const seen = await page.evaluate(() => host.home.featured.map(i => i.id))
+	await until(() => { const b = JSON.parse(localStorage.getItem('featured')); return b.next && !b.used })
+	await page.reload(); await until(() => window.host && host.home && host.home.featured.length)
+	const now = await page.evaluate(() => host.home.featured.map(i => i.id))
+	check('otra apertura, otro carrusel', now.length > 1 && now.slice().sort().join() !== seen.slice().sort().join(), `${seen} / ${now}`)
 } catch (e) { fail(e) }
 await end()

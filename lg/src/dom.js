@@ -45,6 +45,15 @@ export function pill(text, onpick) {
 	return e
 }
 
+/** Alinea el fondo esmerilado de cada botón con su lugar en pantalla. y = desplazamiento de la página. */
+export function glaze(box, y) {
+	for (const p of box.querySelectorAll('.pill')) {
+		let left = 0, top = -y
+		for (let e = p; e && !e.classList.contains('scroll'); e = e.offsetParent) { left += e.offsetLeft; top += e.offsetTop }
+		p.style.backgroundPosition = `${-left}px ${-top}px`
+	}
+}
+
 /** Mueve el foco entre hermanos; false si no hay más. */
 export function step(parent, delta) {
 	const f = focused()

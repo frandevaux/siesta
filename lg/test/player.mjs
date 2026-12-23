@@ -16,8 +16,8 @@ const make = (file, color, ...audio) => {
 	renameSync(own, out)
 	return readFileSync(out)
 }
-const files = { direct: make('direct.mp4', 'navy', 300, 600), remux: make('remux.mp4', 'darkgreen', 600) }
-const VTT = 'WEBVTT\n\n00:00:01.000 --> 00:02:00.000\n<i>Hola</i> desde VTT\n\n00:02:05.000 --> 00:02:06.000\nfin\n'
+const files = { direct: make('direct.mp4', 'navy', 300, 600), remux: make('remux.mp4', 'darkgreen', 600), white: make('claro.mp4', 'white', 300) }
+const VTT = 'WEBVTT\n\n00:00:01.000 --> 00:02:00.000\n<i>Hola</i> desde VTT\n\n00:00:50.000 --> 00:01:10.000\n—¿Y si nos quedamos hasta mañana?\n—Mañana es un día larguísimo, Ágata.\n\n00:02:05.000 --> 00:02:06.000\nfin\n'
 const ASS = '[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:02:00.00,D,,0,0,0,,{\\b1}Texto, con coma\n'
 const ticks = s => s * 1e7
 const ep = n => ({ Id: `e${n}`, Type: 'Episode', Name: `Capítulo ${n}`, SeriesId: 's', SeriesName: 'Serie', ParentIndexNumber: 1, IndexNumber: n, RunTimeTicks: ticks(120), UserData: {},
@@ -50,7 +50,7 @@ const server = createServer(async (q, r) => {
 	}
 	if (p.startsWith('/Videos/')) {
 		if (broken.has(id)) { r.setHeader('Content-Type', 'video/mp4'); return r.end('esto no es un video') }
-		const f = p.includes('remux') ? files.remux : files.direct
+		const f = id === 'claro' ? files.white : p.includes('remux') ? files.remux : files.direct
 		const [, a, z] = /bytes=(\d+)-(\d*)/.exec(q.headers.range || '') || []
 		const from = Number(a || 0), to = z ? Number(z) : f.length - 1
 		r.writeHead(a ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': to - from + 1, ...(a && { 'Content-Range': `bytes ${from}-${to}/${f.length}` }) })
@@ -156,6 +156,20 @@ async function playerSuite() {
 	check('con el control: Subtítulos → siguiente opción → OK', await page.evaluate(() => !host.player.panel && host.player.subtitleIndex === 4), String(await page.evaluate(() => host.player.subtitleIndex)))
 	await option('Subtítulos', 'No'); await option('Subtítulos', 'eng ass')
 	check('subtítulo ASS', await until(() => document.querySelector('.subs').textContent === 'Texto, con coma'))
+	const spot = () => page.evaluate(() => {
+		const [first, more] = [document.querySelector('.controls .buttons').firstChild, document.querySelector('.controls .more')].map(e => e.getBoundingClientRect())
+		return { right: Math.round(more.right), left: Math.round(first.left), w: more.width, h: more.height, label: document.querySelector('.more').getAttribute('aria-label'), text: [...document.querySelectorAll('.controls .pill')].map(e => e.textContent) }
+	})
+	await page.evaluate(() => host.player.show())
+	const row = await spot()
+	check('tres puntitos: redondo, a la derecha, con etiqueta y sin "Más"', row.right === 1824 && row.left === 96 && row.w === row.h && row.label === 'Más opciones' && !row.text.includes('Más'), JSON.stringify(row))
+	await until(() => host.player.next)
+	await page.evaluate(() => host.player.show())
+	await key('ArrowDown'); await key('ArrowRight', await page.evaluate(() => host.player.buttons.children.length - 1), 60)
+	check('con flecha derecha se llega a los puntitos', await page.evaluate(() => document.querySelector('.on').classList.contains('more')))
+	await shot('4-puntitos')
+	await key('Enter'); check('abren el mismo menú', await page.evaluate(() => document.querySelector('.panel-title').textContent === 'Más opciones' && document.querySelectorAll('.option').length === 6))
+	await key('Escape'); await page.evaluate(() => host.player.hide())
 	await at(21)
 	check('ofrece saltar la intro', await until(() => document.querySelector('.skip.on:not(.hidden)')))
 	await shot('2-intro'); await key('Enter')
@@ -198,6 +212,16 @@ async function playerSuite() {
 	const c = (await state()).t
 	check('clic en la línea de tiempo', c > 88 && c < 93, String(c))
 	await shot('3-puntero')
+	await key('Escape', 2)
+
+	await play({ id: 'claro', type: 'Movie', positionMs: 52000 }); await running(52)
+	await option('Subtítulos', 'spa vtt'); await until(() => /Ágata/.test(document.querySelector('.subs').textContent))
+	const style = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.subs p')); return [s.fontWeight, s.fontFamily, s.color, s.webkitTextStrokeWidth].join() })
+	check('subtítulos: Inter 600, blancos y sin contorno', /^600,Inter.*rgb\(255, 255, 255\),0px$/.test(style), style)
+	await page.evaluate(() => { host.player.hide(); host.player.video.pause() }); await page.evaluate(() => host.player.hide())
+	await until(() => !document.querySelector('.toast.show'))
+	await shot('5-subtitulos-sobre-blanco')
+	await page.evaluate(() => { host.player.show() }); await shot('6-botones-sobre-blanco')
 }
 
 try { await (ambient ? ambientSuite() : playerSuite()) } catch (e) { t.fail(e) }

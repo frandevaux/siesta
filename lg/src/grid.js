@@ -1,5 +1,5 @@
 import * as api from './api.js'
-import { appear, el, focus, focused, hasFocus, move, pill, step, still, toast } from './dom.js'
+import { appear, el, focus, focused, glaze, hasFocus, move, pill, step, still, toast } from './dom.js'
 import { sameItems } from './models.js'
 import { card, SIDE, SPECS } from './rows.js'
 
@@ -69,6 +69,7 @@ export class GridPage {
 		}))))
 		add(this.unplayed ? '✓  Sin ver' : 'Sin ver', () => { this.unplayed = !this.unplayed; this.refilter() })
 		if (at >= 0) focus(filters.children[at])
+		glaze(filters, this.y)
 	}
 
 	refilter() {
@@ -95,6 +96,7 @@ export class GridPage {
 		this.render()
 		move(this.body, 0, -y)
 		this.filters.style.opacity = Math.max(0, 1 - y / 140)
+		if (y < 140) glaze(this.filters, y)
 		if (this.current) this.host.scrolled(this, y)
 	}
 

@@ -28,6 +28,9 @@ export const mixes = () => read('mixes', [])
 export const addMix = id => write('mixes', recent(mixes(), id))
 export const removeMix = id => write('mixes', mixes().filter(i => i !== id))
 
+/** Destacados de Inicio: { next: tanda guardada, used: ya se mostró, shown: últimos ids mostrados }. */
+export const batch = { get: () => read('featured', {}), set: v => write('featured', v) }
+
 function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16))
 	return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
@@ -46,6 +49,7 @@ export const session = {
 	logout() {
 		localStorage.removeItem(`home-${this.userId}`)
 		localStorage.removeItem('mixes')
+		localStorage.removeItem('featured')
 		this.login('', '')
 	},
 	get authHeader() {

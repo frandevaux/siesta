@@ -1,5 +1,6 @@
 import * as api from './api.js'
 import { el, focus, focused, pill, toast } from './dom.js'
+import { openBatch, prepareBatch, spent } from './featured.js'
 import { runtime } from './models.js'
 import { removeMix } from './prefs.js'
 import { Hero, Page } from './page.js'
@@ -9,9 +10,31 @@ export class HomePage extends Page {
 		super(host, new Hero())
 		this.featured = []
 		this.index = 0
-		const cached = api.cachedHome()
-		if (cached) this.show(cached)
+		this.home = api.cachedHome()
+		if (this.home && this.openFeatured()) { this.show(this.home); this.prepare() }
 		this.refresh()
+	}
+
+	/** Pone la tanda guardada en el carrusel; false si no hay. */
+	openFeatured() {
+		const items = openBatch(this.home.upNext)
+		if (!items) return false
+		this.featured = items
+		this.index = 0
+		return this.opened = true
+	}
+
+	/** Deja lista la tanda de la próxima apertura. */
+	prepare() { return prepareBatch(this.home.upNext).catch(e => console.warn('No se pudieron pedir los destacados', e)) }
+
+	/** Carrusel nuevo, al volver a la app después de un rato. */
+	async renew() {
+		if (!this.home || !this.opened) return
+		if (spent()) await this.prepare()
+		if (this.dead || spent() || !this.openFeatured()) return
+		this.sync()
+		this.turn(0)
+		this.prepare()
 	}
 
 	async refresh() {
@@ -19,9 +42,18 @@ export class HomePage extends Page {
 		this.busy = true
 		try {
 			const home = await api.refreshHome()
-			if (home && !this.dead) this.show(home)
+			if (this.dead) return
+			if (home) this.home = home
+			if (this.opened) { if (home) this.show(home); return }
+			// Primera vez: filas y carrusel aparecen juntos
+			await this.prepare()
+			if (this.dead) return
+			const ready = this.openFeatured()
+			this.show(this.home)
+			if (ready) this.prepare()
 		} catch (e) {
 			if (this.dead) return
+			if (this.home && !this.rows.length) this.show(this.home)
 			if (e.code === 401) this.host.sessionExpired()
 			else toast('No se pudo conectar con el servidor')
 		} finally {
@@ -31,12 +63,19 @@ export class HomePage extends Page {
 	}
 
 	show(home) {
-		const now = this.featured[this.index]
-		this.featured = home.featured
-		this.index = Math.max(0, this.featured.findIndex(f => now && f.id === now.id))
+		this.sync()
 		this.setRows(home.rows)
 		this.turn(0)
 		if (this.current && !this.host.covered && !focused()) this.focusContent()
+	}
+
+	/** El avance de un destacado que se empezó a ver sale de "Seguir viendo". */
+	sync() {
+		for (const f of this.featured) {
+			const now = this.home.upNext.find(i => i.id === f.id)
+			if (now) f.started = true
+			if (f.started) f.positionMs = now ? now.positionMs : 0
+		}
 	}
 
 	turn(d) {

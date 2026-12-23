@@ -2,7 +2,7 @@
 
 Cliente no oficial de [Jellyfin](https://jellyfin.org) para televisores LG con webOS. Es la versión web de [Siesta para Google TV](../README.md): mismo diseño, mismas pantallas y mismo comportamiento. Está hecha en JavaScript, sin framework, y pesa unos 250 KB.
 
-> **Todavía no se probó en un televisor LG real.** Se probó en Chrome de escritorio; más abajo está el [detalle](#qué-falta-probar).
+> **Experimental.** Se usó en un televisor LG real, pero las pruebas de cada versión se hacen en Chrome de escritorio; más abajo está lo que [falta comprobar](#qué-falta-probar).
 
 ![Inicio](docs/inicio.jpg)
 
@@ -13,7 +13,7 @@ Cliente no oficial de [Jellyfin](https://jellyfin.org) para televisores LG con w
 ## Requisitos
 
 - Un televisor LG con **webOS TV 6 o posterior** (modelos 2021 en adelante).
-- Un servidor Jellyfin con **Quick Connect** activado, que es la única forma de iniciar sesión. Se prueba con Jellyfin 12.4.
+- Un servidor Jellyfin. Se prueba con Jellyfin 12.4.
 - Una computadora en la misma red, solo para instalarla.
 
 ## Instalar
@@ -31,7 +31,7 @@ Siesta no está en la tienda de LG: se instala con el modo desarrollador, que es
 1. Instalá [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop/releases/latest), para Windows, macOS o Linux.
 2. Agregá la tele con la IP y la passphrase.
 3. En *Apps*, elegí instalar un archivo y seleccioná `siesta-lg.ipk`, del [último release](https://github.com/frandevaux/siesta/releases/latest).
-4. Abrí Siesta en la tele, escribí la dirección de tu servidor e ingresá el código en Jellyfin, en Usuario → Quick Connect.
+4. Abrí Siesta en la tele y escribí la dirección de tu servidor. Para entrar, ingresá el código en Jellyfin, en Usuario → Quick Connect, o elegí *Usar contraseña*. Siesta no guarda la contraseña.
 
 La sesión de Developer Mode **vence**. Si no la renovás desde esa app, la tele borra lo que se instaló así.
 
@@ -48,7 +48,7 @@ La sesión de Developer Mode **vence**. Si no la renovás desde esa app, la tele
 
 ## Qué falta probar
 
-En un televisor LG real, todo. En especial:
+En un televisor LG real, de forma sistemática:
 
 - Fluidez de los menús y memoria.
 - Video reempaquetado o recodificado por el servidor (HLS).
@@ -86,6 +86,7 @@ Las de navegación y reproductor usan el Chrome instalado en la computadora.
 | `npm test` | Funciones puras |
 | `npm run e2e:nav` | Ingreso y navegación, contra la [demo pública de Jellyfin](https://demo.jellyfin.org) |
 | `npm run e2e:player` | Reproductor, contra un servidor simulado (necesita ffmpeg) |
+| `npm run e2e:home` | Ingreso con contraseña, carrusel de Inicio, botones y tarjetas (necesita ffmpeg) |
 | `npm run e2e:ambient` | Mezclas, temporizador y sincronización de subtítulos (necesita ffmpeg) |
 | `npm run screenshots` | Rehace las capturas de esta página con la demo |
 
