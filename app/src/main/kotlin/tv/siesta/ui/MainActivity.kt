@@ -43,7 +43,7 @@ class MainActivity : Activity() {
 		window.setBackgroundDrawable(null)
 		backdrop = Backdrop(this, scope)
 		root = FrameLayout(this).apply { clipChildren = false; addView(backdrop) }
-		nav = Nav(this, TABS, ::showTab, { pages.lastOrNull()?.focusContent() }, backdrop)
+		nav = Nav(this, TABS, ::showTab, { pages.lastOrNull()?.focusContent() })
 		nav.visibility = View.GONE
 		root.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(20) })
 		setContentView(root)

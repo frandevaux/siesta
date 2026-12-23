@@ -35,10 +35,10 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 		private val overBlurred = BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
 		fun glass(blurred: Boolean) = if (blurred) overBlurred else overSharp
 	}
-	private class Layer(val bitmap: Bitmap?, val glass: BitmapShader?, val sharp: Boolean) { var alpha = 0f }
+	private class Layer(val bitmap: Bitmap?, val glass: BitmapShader?) { var alpha = 0f }
 
 	private val cache = LruCache<ImageRef, Art>(2)
-	private val layers = ArrayList<Layer>(3).apply { add(Layer(null, null, false).also { it.alpha = 1f }) }
+	private val layers = ArrayList<Layer>(3).apply { add(Layer(null, null).also { it.alpha = 1f }) }
 	private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 	private val dst = Rect()
 	private val fade = Spring(1f, 9f, .01f) { v -> layers.last().alpha = v.coerceIn(0f, 1f); invalidate(); overlays.forEach(View::invalidate) }
@@ -80,7 +80,7 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 			layers.last().alpha = 1f
 			if (layers.last().bitmap === bitmap) { fade.snap(1f); return }
 		}
-		layers.add(Layer(bitmap, art?.glass(blurred), bitmap != null && !blurred))
+		layers.add(Layer(bitmap, art?.glass(blurred)))
 		fade.snap(0f)
 		fade.to(1f)
 	}
@@ -96,9 +96,6 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 	}
 
 	override fun hasOverlappingRendering() = false
-
-	/** Cuánto de lo que se ve es imagen nítida, de 0 a 1: acompaña las transiciones. */
-	val sharpness get() = layers.fold(0f) { v, l -> v + ((if (l.sharp) 1f else 0f) - v) * l.alpha }
 
 	/** Pinta en [box] el fondo desenfocado que queda detrás de [view]. */
 	fun drawGlass(canvas: Canvas, view: View, box: RectF, radius: Float) {
@@ -130,8 +127,11 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 		c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
 		p.shader = ease(0f, H.toFloat(), 0f, H * .3f, 0f, .95f)
 		c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
+		val small = shrink(source)
+		p.shader = ease(0f, 0f, 0f, H * .26f, 0f, topShade(small))
+		c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
 
-		val soft = shrink(source).also { blur(it, 9, 42) }
+		val soft = small.also { blur(it, 9, 42) }
 		val glass = shrink(sharp).also { blur(it, 3, 125) }
 		Art(upload(sharp), upload(soft), upload(glass))
 	}
@@ -140,6 +140,16 @@ class Backdrop(context: Context, private val scope: CoroutineScope) : View(conte
 		var small = source
 		while (small.width > SW * 2) small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
 		return Bitmap.createBitmap(SW, SH, Bitmap.Config.ARGB_8888).also { it.setHasAlpha(false); drawCropped(Canvas(it), small, SW, SH) }
+	}
+
+	/** Cuánto oscurecer arriba para que se lean las pestañas: casi nada en una imagen oscura, bastante en un cielo blanco. */
+	private fun topShade(small: Bitmap): Float {
+		// La zona de las pestañas, en la versión chica
+		val (w, h) = 116 to 10
+		val px = IntArray(w * h).also { small.getPixels(it, 0, w, (SW - w) / 2, 3, w, h) }
+		val light = px.map { ((it shr 16 and 255) * .3f + (it shr 8 and 255) * .59f + (it and 255) * .11f) / 255 }.sorted()[px.size * 9 / 10]
+		// A la altura del texto la curva ya bajó al 80 %
+		return ((1 - .36f / light.coerceAtLeast(.01f)) / .8f).coerceIn(.2f, .85f)
 	}
 
 	/** Degradado con curva suave: uno lineal deja una línea visible donde termina. */
