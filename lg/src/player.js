@@ -58,7 +58,7 @@ export class Player {
 		this.segmentUntil = 0
 		this.audioIndex = null
 		this.subtitleIndex = -1
-		this.audioLanguage = prefs.audioLanguage || null
+		this.audioLanguage = null
 		// Al mezclar de fondo se arranca siempre sin subtítulos
 		this.subtitleLanguage = ambient ? null : prefs.subtitleLanguage || null
 		this.speed = 1
@@ -207,7 +207,7 @@ export class Player {
 		try {
 			const [it, first] = await Promise.all([fresh ? api.item(id) : this.item, resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate)])
 			let s = first
-			// El idioma de Ajustes, o el que se eligió a mano en el episodio anterior
+			// Lo elegido a mano en el episodio anterior; si no, el audio del archivo y los subtítulos de Ajustes
 			if (fresh && turn === this.turn) {
 				const audio = inLanguage(s.audio, this.audioLanguage)
 				if (audio) this.audioIndex = audio.index

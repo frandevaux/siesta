@@ -30,10 +30,9 @@ const sub = (Index, Codec, Language, DeliveryMethod = 'External') => ({ Index, T
 // Pistas de audio y subtítulos por video: [idioma, título, forzada]; la primera de audio es la del archivo
 const TRACKS = {
 	varias1: [[['eng', 'English'], ['spa', 'Castellano'], ['spa', 'Latino 5.1']], [['spa', 'Latino', true], ['spa', 'Español (España)'], ['spa', 'Español (Latinoamérica)']]],
-	varias2: [[['eng', 'English'], ['es-MX', 'Español'], ['es-ES', 'Español']], [['eng', 'English']]],
-	castellano: [[['eng', 'English'], ['spa', 'Castellano']], []],
+	varias2: [[['eng', 'English'], ['es-ES', 'Español ES'], ['es-MX', 'Español MX']], [['spa', 'Castellano'], ['spa', 'Español LA']]],
+	castellano: [[['eng', 'English'], ['spa', 'Castellano']], [['eng', 'English'], ['spa', 'Español (España)']]],
 	ajeno: [[['eng', 'English'], ['por', 'Português']], [['eng', 'English']]],
-	yalatino: [[['spa', 'Latino'], ['eng', 'English']], []],
 }
 const streams = ([audio, subs]) => [{ Index: 0, Type: 'Video', Codec: 'h264' },
 	...audio.map(([Language, DisplayTitle], i) => ({ Index: i + 1, Type: 'Audio', Language, DisplayTitle, IsDefault: !i })),
@@ -157,39 +156,43 @@ async function ambientSuite() {
 	check('cerrar sesión borra las mezclas', await page.evaluate(() => localStorage.getItem('mixes')) === null)
 }
 
-/** Idioma por defecto, con varias pistas en español. */
+/** Idioma de los subtítulos y pistas elegidas a mano, con varias en español. */
 async function languageSuite() {
 	const now = () => page.evaluate(() => { const { audioIndex, subtitleIndex, stream } = host.player; const name = (list, i) => (list.find(t => t.index === i) || { title: null }).title; return [name(stream.audio, audioIndex ?? stream.defaultAudio), name(stream.subtitles, subtitleIndex)].join(' / ') })
 	const settled = id => until(id => host.player && host.player.item && host.player.item.id === id && host.player.reporting && host.player.video.currentTime > .2, id)
 	const open = async (id, o) => { await page.evaluate(() => host.closePlayer()); infos.length = 0; await play({ id, type: 'Movie' }, o); await settled(id); return now() }
-	const prefer = (audio, subs) => page.evaluate(([a, s]) => { localStorage.setItem('audioLanguage', JSON.stringify(a)); localStorage.setItem('subtitleLanguage', JSON.stringify(s)) }, [audio, subs])
+	const next = async id => { await page.evaluate(id => { host.player.queue = [host.player.item.id, id]; host.player.index = 0; host.player.playNext() }, id); await settled(id); return now() }
+	const prefer = subs => page.evaluate(s => localStorage.setItem('subtitleLanguage', JSON.stringify(s)), subs)
 	let got = await open('varias1')
-	check('sin elegir idioma: la pista del archivo y sin subtítulos', got === 'English / ' && infos.length === 1, `${got} ${JSON.stringify(infos)}`)
-	await prefer('es-419', 'es-419')
+	check('sin elegir idioma: el audio del archivo y sin subtítulos', got === 'English / ' && infos.length === 1, `${got} ${JSON.stringify(infos)}`)
+	await prefer('es-419')
 	got = await open('varias1')
-	check('español latino: audio latino y subtítulos completos, no los forzados', got === 'Latino 5.1 / Español (Latinoamérica)' && infos[infos.length - 1].audio === 3, `${got} ${JSON.stringify(infos)}`)
+	check('español latino: los subtítulos completos, no los forzados, y el audio del archivo', got === 'English / Español (Latinoamérica)' && infos.length === 1, `${got} ${JSON.stringify(infos)}`)
 	got = await open('castellano')
-	check('sin latino usa el de España', got === 'Castellano / ' && infos[infos.length - 1].audio === 2, got)
+	check('sin subtítulos latinos usa los de España', got === 'English / Español (España)', got)
 	got = await open('ajeno')
-	check('sin español queda la pista del archivo', got === 'English / ' && infos.length === 1, `${got} ${JSON.stringify(infos)}`)
-	got = await open('yalatino')
-	check('si ya es la del archivo no pide el video de nuevo', got === 'Latino / ' && infos.length === 1, `${got} ${JSON.stringify(infos)}`)
-	await open('varias1'); await option('Audio', 'Castellano'); await until(() => host.player.audioIndex === 2 && host.player.reporting)
-	await page.evaluate(() => { host.player.queue = ['varias1', 'varias2']; host.player.playNext() }); await settled('varias2')
-	got = await now()
-	check('la elegida a mano sigue en el próximo, con su región', got === 'Español / ' && await page.evaluate(() => host.player.audioIndex) === 3, got)
-	check('elegir a mano no cambia Ajustes', await page.evaluate(() => localStorage.getItem('audioLanguage')) === '"es-419"')
+	check('sin español no pone ninguno', got === 'English / ', got)
+	await open('varias1'); await option('Audio', 'Latino 5.1'); await until(() => host.player.audioIndex === 3 && host.player.reporting)
+	got = await next('varias2')
+	check('el audio elegido a mano sigue en el próximo, con su región', got === 'Español MX / Español LA' && infos[infos.length - 1].audio === 3, `${got} ${JSON.stringify(infos)}`)
+	await option('Subtítulos', 'Castellano')
+	got = await next('varias1')
+	check('los subtítulos elegidos a mano también', got === 'Latino 5.1 / Español (España)', got)
+	await option('Subtítulos', 'No')
+	got = await next('varias2')
+	check('apagarlos a mano también', got === 'Español MX / ', got)
+	check('elegir a mano no cambia Ajustes', await page.evaluate(() => localStorage.getItem('subtitleLanguage')) === '"es-419"')
 	got = await open('varias1', { shuffle: true })
-	check('en mezclas: el audio sí, los subtítulos no', got === 'Latino 5.1 / ' && await page.evaluate(() => host.player.ambient), got)
-	await page.evaluate(() => host.closePlayer()); await prefer('', '')
+	check('en mezclas: el audio del archivo y sin subtítulos', got === 'English / ' && await page.evaluate(() => host.player.ambient), got)
+	await page.evaluate(() => host.closePlayer()); await prefer('')
 
 	await page.evaluate(() => { host.nav.select(5); host.nav.flush(); host.top.focusContent() })
-	check('Ajustes: primero el idioma del audio', await t.on() === 'Idioma del audioEl del archivo', await t.on())
+	check('Ajustes: la primera fila son los subtítulos', await t.on() === 'Subtítulos al empezarApagados' && !(await page.textContent('.settings')).includes('Idioma del audio'), await t.on())
 	await key('Enter')
 	const options = await page.evaluate(() => [...document.querySelectorAll('.option')].map(e => e.textContent).join())
-	check('sus opciones', options === 'El del archivo,Español latino,Español,Inglés,Portugués,Francés,Italiano', options)
+	check('sus opciones', options === 'Apagados,Español latino,Español,Inglés,Portugués,Francés,Italiano', options)
 	await key('ArrowDown'); await key('Enter')
-	check('se guarda es-419 y se ve en la fila', await t.on() === 'Idioma del audioEspañol latino' && await page.evaluate(() => localStorage.getItem('audioLanguage')) === '"es-419"', await t.on())
+	check('se guarda es-419 y se ve en la fila', await t.on() === 'Subtítulos al empezarEspañol latino' && await page.evaluate(() => localStorage.getItem('subtitleLanguage')) === '"es-419"', await t.on())
 	await shot('7-idioma')
 }
 
