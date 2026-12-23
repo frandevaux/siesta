@@ -234,7 +234,7 @@ try {
 	check('OK abre la ficha', await page.evaluate(() => host.top.item && host.top.item.id) === first0); await key('Escape', 1, 400)
 	await key('ArrowUp'); check('sin foco, un punto común', await dots() === '6,12,12,12,12,12,6', await dots())
 	await idle(20000); await page.waitForTimeout(700); check('con el foco en las pestañas no pasa', await at() === L + 1)
-	await key('ArrowDown'); await idle(20000)
+	await key('ArrowDown'); await idle(9600) // faltan 400 ms: alcanza para mover el puntero antes
 	await page.mouse.move(900, 300); await page.mouse.move(905, 305); await page.waitForTimeout(700)
 	check('mover el puntero lo frena', await at() === L + 1, String(await at()))
 	const spot = await page.locator('.carousel .arrow.next').boundingBox()

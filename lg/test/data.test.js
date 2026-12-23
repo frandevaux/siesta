@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clock, inOrder, leastSeenFirst, markShown, parseItem, alternate, pickFeatured, recent, reshuffle, runtime, shiftLabel, topShade } from '../src/models.js'
+import { clock, inOrder, leastSeenFirst, markShown, parseItem, alternate, pickFeatured, recent, reshuffle, runtime, shiftLabel, startOf, topShade } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
 
@@ -89,6 +89,28 @@ test('sombreado de las pestañas: según lo más claro que tienen detrás', () =
 	// Un punto brillante suelto no cuenta; una franja clara, sí
 	assert.equal(topShade(grey(...Array(19).fill(0), 255)), .2)
 	assert.ok(topShade(grey(...Array(16).fill(0), 255, 255, 255, 255)) > .79)
+})
+
+test('temporadas: dónde se para la fila de episodios', () => {
+	const episode = (season, n, played = false) => ({ id: `${season}-${n}`, season, played })
+	const all = [episode(1, 1, true), episode(1, 2), episode(2, 1, true), episode(2, 2), episode(2, 3), episode(3, 1, true), episode(0, 1)]
+	assert.equal(startOf(all, all[1], null), 1)
+	assert.equal(startOf(all, null, null), 0)
+	assert.equal(startOf([], null, 2), 0)
+	assert.equal(startOf(all, all[1], 2), 3, 'el primero sin ver')
+	assert.equal(startOf(all, all[4], 2), 4, 'el próximo, si está ahí')
+	assert.equal(startOf(all, all[1], 3), 5, 'todo visto: el primero')
+	assert.equal(startOf(all, all[1], 0), 6, 'los especiales son la temporada 0')
+	assert.equal(startOf(all, all[1], 9), 1, 'una temporada que no está')
+})
+
+test('temporadas: la tarjeta dice de qué serie es', () => {
+	const season = { Id: 't', Name: 'Season 4', Type: 'Season', IndexNumber: 4, SeriesId: 's', SeriesName: 'Lost', SeriesPrimaryImageTag: 'p' }
+	assert.equal(parseItem(season).label, 'T4 · Lost')
+	assert.deepEqual(parseItem(season).poster, { itemId: 's', type: 'Primary', tag: 'p' })
+	assert.equal(parseItem({ ...season, ImageTags: { Primary: 'propio' } }).poster.itemId, 't')
+	assert.equal(parseItem({ ...season, IndexNumber: 0 }).label, 'Lost')
+	assert.equal(parseItem({ Id: 'm', Name: 'Heat', Type: 'Movie' }).label, 'Heat')
 })
 
 test('ASS: comas en el texto, etiquetas, dibujos y posición arriba', () => {
