@@ -75,8 +75,10 @@ try {
 	check('segundo arranque desde la copia guardada', await page.evaluate(() => !!document.querySelector('.hero.on')))
 	await page.evaluate(() => { host.sessionExpired() })
 	check('cerrar sesión vuelve al ingreso', await until(() => document.querySelector('.login')))
+	// La demo a veces tarda: se espera el código antes de elegir la contraseña, y la entrada tanto como la primera vez
+	await until(() => /^\d{6}$/.test(document.querySelector('.login-code').textContent), null, 30000)
 	await key('Enter'); await key('Enter'); await page.keyboard.type('demo'); await key('Enter', 2)
-	check('usuario y contraseña', await until(() => document.querySelector('.hero.on')))
+	check('usuario y contraseña', await until(() => document.querySelector('.hero.on'), null, 30000), await page.textContent('body'))
 	await until(() => { const b = JSON.parse(localStorage.getItem('featured')); return b.next && !b.used })
 	// La demo tiene pocos títulos: que varíen lo comprueba home.mjs
 	const waiting = await page.evaluate(() => JSON.parse(localStorage.getItem('featured')).next.map(i => i.Id))

@@ -138,7 +138,9 @@ export class Page {
 		if (s < 0 || s >= this.rows.length) return 0
 		const last = this.rows.length - 1
 		const max = this.tops[last] + this.rows[last].height + 56 - 1080
-		return Math.max(0, Math.min(max, this.tops[s] - 104))
+		// Las temporadas quedan a la vista mientras se recorren los episodios
+		const top = s > 0 && this.rows[s - 1].row.style === 'season' ? s - 1 : s
+		return Math.max(0, Math.min(max, this.tops[top] - 104))
 	}
 
 	scrollTo(y) {

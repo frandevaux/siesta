@@ -1,5 +1,5 @@
 import * as api from './api.js'
-import { el, focus, focused, pill, toast } from './dom.js'
+import { el, focus, focused, iconPill, pill, toast } from './dom.js'
 import { moreFeatured, openBatch, prepareBatch, remember, spent } from './featured.js'
 import { runtime, startOf } from './models.js'
 import { removeMix } from './prefs.js'
@@ -217,9 +217,10 @@ export class DetailPage extends Page {
 			this.setBackdrop(full.backdrop || contents.map(c => c.backdrop).find(Boolean) || null)
 			const start = startOf(episodes, this.next, this.openAt)
 			const seasons = this.seasons()
+			const many = seasons.length > 1
 			this.setRows([
-				{ title: '', style: 'season', items: seasons.length > 1 ? seasons : [], start: Math.max(0, seasons.findIndex(s => s.season === (episodes[start] || {}).season)) },
-				{ title: 'Episodios', style: 'episode', items: episodes, start },
+				{ title: '', style: 'season', items: many ? seasons : [], start: Math.max(0, seasons.findIndex(s => s.season === (episodes[start] || {}).season)) },
+				{ title: many ? '' : 'Episodios', style: 'episode', items: episodes, start },
 				{ title: type === 'Person' ? 'En tu biblioteca' : 'En esta colección', style: 'poster', items: contents },
 				{ title: 'Reparto y equipo', style: 'person', items: full.people },
 				{ title: 'Similares', style: 'poster', items: similar },
@@ -280,29 +281,31 @@ export class DetailPage extends Page {
 		const { item, host, next } = this
 		const { type } = item
 		const pills = []
+		// Solo el principal lleva texto
 		const add = (text, action) => pills.push(pill(text, action))
+		const icon = (...o) => pills.push(iconPill(...o))
 		if (type === 'Series') add(next ? `${next.positionMs > 0 ? 'Continuar' : 'Reproducir'} ${next.episodeCode || ''}`.trim() : 'Reproducir', () => host.play(this.next || item))
 		else if (type === 'BoxSet') add('Reproducir', () => host.play(item))
 		else if (type !== 'Person') {
 			if (item.positionMs > 0) {
 				add(`Continuar · quedan ${runtime(item.runtimeMs - item.positionMs)}`, () => host.play(item))
-				add('Desde el principio', () => host.play(item, { fromStart: true }))
+				icon('restart', 'Desde el principio', () => host.play(item, { fromStart: true }))
 			} else add('Reproducir', () => host.play(item))
 		}
 		// Una temporada dura en pantalla lo que tarda en llegar su serie
 		if (type === 'Season') return this.header.setButtons(pills)
-		if (type === 'Series' || type === 'BoxSet') add('Mezclar', () => host.play(item, { shuffle: true }))
-		if (type !== 'Person' && type !== 'BoxSet') add(item.played ? '✓  Visto' : 'Marcar visto', () => this.toggle(async () => {
+		if (type === 'Series' || type === 'BoxSet') icon('mix', 'Mezclar', () => host.play(item, { shuffle: true }))
+		if (type !== 'Person' && type !== 'BoxSet') icon('seen', item.played ? 'Visto' : 'Marcar visto', () => this.toggle(async () => {
 			const on = !item.played
 			await api.setPlayed(item.id, on)
 			item.played = on
 			if (on) item.positionMs = 0
-		}))
-		if (item.isEpisode && item.seriesId) add('Ver la serie', () => api.item(item.seriesId).then(s => { if (this.current) host.open(s) }, () => toast('No se pudo cargar la serie')))
-		add(item.favorite ? 'Quitar de favoritos' : 'Favorito', () => this.toggle(async () => {
+		}), item.played)
+		if (item.isEpisode && item.seriesId) icon('series', 'Ver la serie', () => api.item(item.seriesId).then(s => { if (this.current) host.open(s) }, () => toast('No se pudo cargar la serie')))
+		icon('heart', item.favorite ? 'Quitar de favoritos' : 'Favorito', () => this.toggle(async () => {
 			await api.setFavorite(item.id, !item.favorite)
 			item.favorite = !item.favorite
-		}))
+		}), item.favorite)
 		this.header.setButtons(pills)
 	}
 
@@ -318,7 +321,9 @@ export class DetailPage extends Page {
 
 	onItem(row, item) {
 		if (row.style === 'episode') this.host.play(item)
-		else if (row.style !== 'season') this.host.open(item)
+		// OK o clic en una temporada: sin esperar
+		else if (row.style === 'season') this.showSeason()
+		else this.host.open(item)
 	}
 
 	destroy() { super.destroy(); this.cancelJump() }
