@@ -1,5 +1,5 @@
-Butaca - cliente no oficial de Jellyfin para Android TV
-Copyright (C) 2026 Los autores de Butaca
+Siesta - cliente no oficial de Jellyfin para Android TV
+Copyright (C) 2026 Los autores de Siesta
 
 Este programa es software libre: se puede redistribuir y modificar según los
 términos de la Licencia Pública General de GNU, versión 3 o (a elección)
@@ -8,11 +8,11 @@ cualquier versión posterior. Se distribuye SIN NINGUNA GARANTÍA. Ver LICENSE.
 --------------------------------------------------------------------------------
 Código derivado
 
-Butaca adapta partes de DUNE, que deriva de Jellyfin for Android TV:
+Siesta adapta partes de DUNE, que deriva de Jellyfin for Android TV:
 
-- butaca/src/main/kotlin/tv/butaca/data/MediaCodecCapabilitiesTest.kt
-- butaca/src/main/kotlin/tv/butaca/data/DeviceProfile.kt
-- butaca/src/main/kotlin/tv/butaca/player/Engine.kt
+- app/src/main/kotlin/tv/siesta/data/MediaCodecCapabilitiesTest.kt
+- app/src/main/kotlin/tv/siesta/data/DeviceProfile.kt
+- app/src/main/kotlin/tv/siesta/player/Engine.kt
 
 DUNE - Jellyfin Android TV Client
 Copyright (C) 2023-2025 Sam42a

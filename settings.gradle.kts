@@ -1,6 +1,6 @@
-rootProject.name = "butaca"
+rootProject.name = "siesta"
 
-include(":butaca")
+include(":app")
 
 pluginManagement {
 	repositories {
