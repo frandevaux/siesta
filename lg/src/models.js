@@ -102,14 +102,13 @@ export const recent = (ids, id, limit = 12) => [id, ...ids.filter(i => i !== id)
 export const alternate = (a, b) => [].concat(...Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [...a.slice(i, i + 1), ...b.slice(i, i + 1)]))
 
 /**
- * Elige destacados: primero lo que nunca se mostró, una película y una serie por vez; si no alcanza, lo que hace
- * más que no aparece. Lo que está en skip no entra nunca.
+ * Elige destacados, una película y una serie por vez: de cada tipo, primero lo que nunca se mostró y después lo que
+ * hace más que no aparece. Cada tipo rota por su lado: suele haber muchas menos series, y si no, al mostrarse todas
+ * quedarían solo películas. Lo que está en skip no entra nunca.
  */
-export function pickFeatured([movies, series], { skip, shown }, count) {
-	const seen = new Set(shown)
-	const rest = [movies, series].map(l => l.filter(i => !skip.has(i.Id)))
-	const [m, s] = rest.map(l => l.filter(i => !seen.has(i.Id)))
-	return [...alternate(m, s), ...leastSeenFirst([].concat(...rest).filter(i => seen.has(i.Id)), shown)].slice(0, count)
+export function pickFeatured(byType, { skip, shown }, count) {
+	const [movies, series] = byType.map(l => leastSeenFirst(l.filter(i => !skip.has(i.Id)), shown))
+	return alternate(movies, series).slice(0, count)
 }
 
 /**

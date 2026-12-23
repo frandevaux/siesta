@@ -111,16 +111,20 @@ try {
 	check('pide películas y series por separado, al azar, con fondo y sin ver', f.map(i => i.includeItemTypes).sort().join() === 'Movie,Series' && f.every(i => i.sortBy === 'Random' && i.imageTypes === 'Backdrop' && i.isPlayed === 'false'), JSON.stringify(f))
 	check('alterna película y serie', (await kinds()) === 'MSMSMS', await kinds())
 	const seen = [...await shown()]
+	let mixed = true
 	let repeated = 0, instant = true, busy = false
 	for (let n = 0; n < 9; n++) {
 		const waiting = (await stored()).next.map(i => i.Id)
 		const now = await reopen()
 		instant = instant && now.join() === waiting.join()
+		mixed = mixed && await kinds() === 'MSMSMS'
 		repeated += now.filter(i => seen.includes(i)).length
 		busy = busy || now.some(i => RESUME.includes(i))
 		seen.push(...now)
 	}
-	check('10 aperturas: 60 títulos distintos', repeated === 0 && seen.length === 60, `${repeated} repetidos`)
+	// Hay 24 series sin ver y 10 aperturas usan 30: las 6 que faltan vuelven, recién cuando pasaron todas
+	check('10 aperturas: solo se repiten las series, y después de agotarlas', repeated === 6 && new Set(seen.slice(0, 48)).size === 48 && new Set(seen).size === 54, `${repeated} repetidos`)
+	check('con todas las series ya mostradas sigue alternando', mixed)
 	check('al abrir muestra la tanda guardada', instant)
 	check('nada de Seguir viendo', !busy)
 	await reopen()
@@ -193,7 +197,8 @@ try {
 	await page.evaluate(() => localStorage.removeItem('featured'))
 	const first = []
 	for (let n = 0; n < 6; n++) first.push((await reopen())[0])
-	check('con 6 títulos, cada apertura la encabeza uno distinto', new Set(first).size === 6, first.join())
+	// Son 4 películas y 2 series, y siempre encabeza una película
+	check('con 6 títulos, cada apertura la encabeza la película siguiente', new Set(first.slice(0, 4)).size === 4 && first[4] === first[0] && first[5] === first[1], first.join())
 	const same = []
 	for (let n = 0; n < 6; n++) {
 		const old = await page.evaluate(n => { host.home.index = n; host.home.turn(0); return host.home.featured[n].id }, n)

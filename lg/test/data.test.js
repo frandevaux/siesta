@@ -27,7 +27,8 @@ test('destacados: una película y una serie por vez', () => {
 	const pick = (m, s, o, n = 9) => pickFeatured([raw(m), raw(s)], { skip: new Set(), shown: [], ...o }, n).map(i => i.Id).join('')
 	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y']), 'aXbYc')
 	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], { skip: new Set(['X', 'a']) }), 'bYc', 'lo salteado no corta la alternancia')
-	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], { shown: ['a', 'X'] }), 'bYcXa', 'lo ya mostrado va al final, lo más viejo primero')
+	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], { shown: ['a', 'X'] }), 'bYcXa', 'de cada tipo, lo ya mostrado va al final')
+	assert.equal(pick(['a', 'b', 'c', 'd'], ['X', 'Y', 'Z'], { shown: ['X', 'Y', 'Z'] }, 6), 'aZbYcX', 'con todas las series ya mostradas, vuelven desde la más vieja')
 	assert.equal(pick(['a', 'b', 'c'], ['X', 'Y'], {}, 3), 'aXb')
 })
 
