@@ -1,0 +1,241 @@
+import * as api from './api.js'
+import { el, focus, focused, pill, toast } from './dom.js'
+import { runtime } from './models.js'
+import { removeMix } from './prefs.js'
+import { Hero, Page } from './page.js'
+
+export class HomePage extends Page {
+	constructor(host) {
+		super(host, new Hero())
+		this.featured = []
+		this.index = 0
+		const cached = api.cachedHome()
+		if (cached) this.show(cached)
+		this.refresh()
+	}
+
+	async refresh() {
+		if (this.busy) { this.again = true; return }
+		this.busy = true
+		try {
+			const home = await api.refreshHome()
+			if (home && !this.dead) this.show(home)
+		} catch (e) {
+			if (this.dead) return
+			if (e.code === 401) this.host.sessionExpired()
+			else toast('No se pudo conectar con el servidor')
+		} finally {
+			this.busy = false
+			if (this.again && !this.dead) { this.again = false; this.refresh() }
+		}
+	}
+
+	show(home) {
+		const now = this.featured[this.index]
+		this.featured = home.featured
+		this.index = Math.max(0, this.featured.findIndex(f => now && f.id === now.id))
+		this.setRows(home.rows)
+		this.turn(0)
+		if (this.current && !this.host.covered && !focused()) this.focusContent()
+	}
+
+	turn(d) {
+		const n = this.featured.length
+		if (!n) return
+		this.index = (this.index + d + n) % n
+		const { header, host } = this
+		if (!header.buttons.children.length) {
+			header.setButtons([
+				pill('Reproducir', () => host.play(this.featured[this.index])),
+				pill('Más información', () => host.open(this.featured[this.index])),
+			])
+		}
+		header.bind(this.featured[this.index])
+		header.setDots(n, this.index)
+		this.setBackdrop(this.featured[this.index].backdrop)
+	}
+
+	/** Sin destacados (biblioteca vacía o sin fondos) se arranca en la primera fila. */
+	focusContent() {
+		if (this.section < 0 && !this.header.buttons.children.length && this.rows.length) { this.go(0); return true }
+		return super.focusContent()
+	}
+
+	onEdge(d) {
+		if (Date.now() - (this.turned || 0) < 350) return
+		this.turned = Date.now()
+		this.turn(d)
+		this.header.focus(d > 0 ? 0 : this.header.buttons.children.length - 1)
+	}
+
+	onItem(row, item) { row.style === 'landscape' ? this.host.play(item, { shuffle: row.mix }) : this.host.open(item) }
+
+	onHold(row, item) {
+		const { host } = this
+		if (!row.mix) return host.open(item)
+		const plain = (label, action) => ({ label, plain: true, action })
+		host.choose(item.name, [
+			plain('Mezclar', () => host.play(item, { shuffle: true })),
+			plain('Ver ficha', () => host.open(item)),
+			plain('Quitar de esta fila', () => { removeMix(item.id); host.changed() }),
+		])
+	}
+}
+
+export class DetailPage extends Page {
+	constructor(host, item) {
+		super(host, new Hero())
+		this.item = item
+		this.episodes = []
+		this.next = null
+		this.header.bind(item)
+		this.buttons()
+		this.setBackdrop(item.backdrop)
+		this.refresh()
+	}
+
+	async refresh() {
+		const turn = this.turn = (this.turn || 0) + 1
+		try {
+			const { id, type } = this.item
+			const series = type === 'Series'
+			const alone = type === 'Person' || type === 'BoxSet'
+			const [full, similar, episodes, next, contents] = await Promise.all([
+				api.item(id),
+				alone ? [] : api.similar(id).catch(() => []),
+				series ? api.episodes(id) : [],
+				series ? api.nextUp(id).catch(() => null) : null,
+				type === 'BoxSet' ? api.children(id) : type === 'Person' ? api.withPerson(id) : [],
+			])
+			if (this.dead || turn !== this.turn) return
+			this.item = full
+			this.episodes = episodes
+			this.next = next || episodes.find(e => !e.played) || episodes[0] || null
+			this.header.bind(full)
+			this.buttons()
+			this.setBackdrop(full.backdrop || contents.map(c => c.backdrop).find(Boolean) || null)
+			const start = Math.max(0, episodes.findIndex(e => this.next && e.id === this.next.id))
+			const seasons = this.seasons()
+			this.setRows([
+				{ title: '', style: 'season', items: seasons.length > 1 ? seasons : [], start: Math.max(0, seasons.findIndex(s => s.season === (episodes[start] || {}).season)) },
+				{ title: 'Episodios', style: 'episode', items: episodes, start },
+				{ title: type === 'Person' ? 'En tu biblioteca' : 'En esta colección', style: 'poster', items: contents },
+				{ title: 'Reparto y equipo', style: 'person', items: full.people },
+				{ title: 'Similares', style: 'poster', items: similar },
+			].filter(r => r.items.length))
+			const row = this.row('episode')
+			if (row) this.markSeason(row.selected)
+		} catch (e) {
+			if (!this.dead && turn === this.turn) toast(`No se pudo cargar: ${e.message}`)
+		}
+	}
+
+	seasons() {
+		const seen = new Set()
+		return this.episodes.filter(e => !seen.has(e.season) && seen.add(e.season))
+			.map(e => ({ id: `s${e.season}`, season: e.season, name: e.season === 0 ? 'Especiales' : `Temporada ${e.season ?? '?'}` }))
+	}
+
+	markSeason(i) {
+		const chips = this.row('season')
+		if (!chips) return
+		const n = chips.row.items.findIndex(s => s.season === (this.episodes[i] || {}).season)
+		if (n >= 0 && n !== chips.active) { chips.setActive(n); chips.jump(n) }
+	}
+
+	onRow(view) {
+		if (view.row.style === 'episode') view.onSelect = i => this.markSeason(i)
+		if (view.row.style === 'season') view.onSelect = i => {
+			clearTimeout(this.seasonJump)
+			this.seasonJump = setTimeout(() => {
+				const { season } = view.row.items[i]
+				view.setActive(i)
+				const episodes = this.row('episode')
+				if (episodes) episodes.jump(this.episodes.findIndex(e => e.season === season))
+			}, 180)
+		}
+	}
+
+	buttons() {
+		const { item, host, next } = this
+		const { type } = item
+		const pills = []
+		const add = (text, action) => pills.push(pill(text, action))
+		if (type === 'Series') add(next ? `${next.positionMs > 0 ? 'Continuar' : 'Reproducir'} ${next.episodeCode || ''}`.trim() : 'Reproducir', () => host.play(this.next || item))
+		else if (type === 'BoxSet') add('Reproducir', () => host.play(item))
+		else if (type !== 'Person') {
+			if (item.positionMs > 0) {
+				add(`Continuar · quedan ${runtime(item.runtimeMs - item.positionMs)}`, () => host.play(item))
+				add('Desde el principio', () => host.play(item, { fromStart: true }))
+			} else add('Reproducir', () => host.play(item))
+		}
+		if (type === 'Series' || type === 'BoxSet') add('Mezclar', () => host.play(item, { shuffle: true }))
+		if (type !== 'Person' && type !== 'BoxSet') add(item.played ? '✓  Visto' : 'Marcar visto', () => this.toggle(async () => {
+			const on = !item.played
+			await api.setPlayed(item.id, on)
+			item.played = on
+			if (on) item.positionMs = 0
+		}))
+		if (item.isEpisode && item.seriesId) add('Ver la serie', () => api.item(item.seriesId).then(s => { if (this.current) host.open(s) }, () => toast('No se pudo cargar la serie')))
+		add(item.favorite ? 'Quitar de favoritos' : 'Favorito', () => this.toggle(async () => {
+			await api.setFavorite(item.id, !item.favorite)
+			item.favorite = !item.favorite
+		}))
+		this.header.setButtons(pills)
+	}
+
+	async toggle(action) {
+		if (this.saving) return
+		this.saving = true
+		try {
+			await action()
+			if (!this.dead) this.buttons()
+			this.host.changed()
+		} catch (e) { toast('No se pudo guardar') } finally { this.saving = false }
+	}
+
+	onItem(row, item) {
+		if (row.style === 'episode') this.host.play(item)
+		else if (row.style !== 'season') this.host.open(item)
+	}
+
+	destroy() { super.destroy(); clearTimeout(this.seasonJump) }
+}
+
+/** Busca mientras se escribe, con el teclado de la tele (que también dicta). */
+export class SearchPage extends Page {
+	constructor(host) {
+		const box = el('search')
+		const field = el('field f', box)
+		const input = field.appendChild(document.createElement('input'))
+		const message = el('message', box)
+		super(host, { el: box, height: 330, focus: () => focus(field), move: () => true })
+		this.input = input
+		this.message = message
+		input.placeholder = 'Películas, series, episodios o personas'
+		input.oninput = () => this.search(input.value.trim())
+		field.onpick = () => { input.blur(); input.focus() }
+		input.onfocus = () => { focus(field); this.point(-1) }
+		// Al confirmar en el teclado se baja a los resultados
+		input.onsubmit = () => { input.blur(); if (this.rows.length) this.go(0) }
+	}
+
+	refresh() { this.search(this.input.value.trim()) }
+
+	search(text) {
+		clearTimeout(this.timer)
+		const turn = this.turn = (this.turn || 0) + 1
+		if (text.length < 2) { this.message.textContent = ''; this.setRows([]); return }
+		this.timer = setTimeout(async () => {
+			try {
+				const found = await api.search(text)
+				if (this.dead || turn !== this.turn) return
+				this.message.textContent = found.length ? '' : `Sin resultados para “${text}”`
+				this.setRows(found)
+			} catch (e) { if (!this.dead && turn === this.turn) this.message.textContent = 'No se pudo buscar' }
+		}, 300)
+	}
+
+	leave() { this.input.blur(); super.leave() }
+	destroy() { super.destroy(); clearTimeout(this.timer) }
+}

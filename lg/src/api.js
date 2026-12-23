@@ -1,0 +1,243 @@
+import { inOrder, parseItem, parseItems, TICKS_PER_MS } from './models.js'
+import { mixes, session } from './prefs.js'
+
+export class HttpError extends Error {
+	constructor(code) { super(`el servidor respondió ${code}`); this.code = code }
+}
+
+export const SORTS = [
+	{ key: 'SortName', label: 'Nombre', order: 'Ascending' },
+	{ key: 'DateCreated,SortName', label: 'Agregado' },
+	{ key: 'PremiereDate,SortName', label: 'Estreno' },
+	{ key: 'CommunityRating,SortName', label: 'Puntaje' },
+	{ key: 'Random', label: 'Al azar' },
+]
+
+/** De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado. */
+export const DIRECT = 0, REMUX = 1, TRANSCODE = 2
+
+const row = (title, style, items) => ({ title, style, items, start: 0 })
+const filled = rows => rows.filter(r => r.items.length)
+
+export function url(path, query = {}) {
+	const q = Object.entries(query).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+	return session.server + path + (q ? `?${q}` : '')
+}
+
+/** Las direcciones que arma el servidor (transcodificado, subtítulos) vienen relativas. */
+export const absolute = path => (/^https?:/.test(path) ? path : session.server + path)
+
+export const image = (ref, w, h, quality = 88) => url(`/Items/${ref.itemId}/Images/${ref.type}`, {
+	fillWidth: w, fillHeight: h, quality, tag: ref.tag, format: ref.type === 'Logo' ? 'Webp' : 'Jpg',
+})
+
+/** Las credenciales van solo a direcciones del servidor configurado. */
+export async function request(method, address, { body, keepalive = false, timeout = 30000 } = {}) {
+	const headers = {}
+	if (session.server && address.startsWith(session.server + '/')) headers.Authorization = session.authHeader
+	if (body) headers['Content-Type'] = 'application/json'
+	const abort = new AbortController()
+	const timer = setTimeout(() => abort.abort(), timeout)
+	try {
+		const r = await fetch(address, { method, headers, body: body && JSON.stringify(body), keepalive, signal: abort.signal })
+		if (!r.ok) throw new HttpError(r.status)
+		// El tiempo límite cubre también la descarga del cuerpo
+		const data = await r.arrayBuffer()
+		return new Response(data, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } })
+	} catch (e) {
+		if (e.name === 'AbortError') throw new Error('el servidor no respondió a tiempo')
+		throw e
+	} finally { clearTimeout(timer) }
+}
+
+const get = async (path, query) => (await request('GET', url(path, query))).json()
+const post = async (path, query, body) => {
+	const text = await (await request('POST', url(path, query), { body })).text()
+	return text ? JSON.parse(text) : null
+}
+const user = () => ({ userId: session.userId })
+const items = async (path, query) => parseItems((await get(path, { ...user(), ...query })).Items)
+
+// Sesión
+
+export const publicInfo = async server => (await request('GET', `${server}/System/Info/Public`, { timeout: 8000 })).json()
+export const quickConnectStart = () => post('/QuickConnect/Initiate')
+export const quickConnectReady = async secret => (await get('/QuickConnect/Connect', { secret })).Authenticated
+export async function quickConnectLogin(secret) {
+	const r = await post('/Users/AuthenticateWithQuickConnect', {}, { Secret: secret })
+	session.login(r.AccessToken, r.User.Id)
+}
+export const signOut = () => post('/Sessions/Logout').catch(() => {})
+
+// Biblioteca
+
+const IMAGES = { enableImageTypes: 'Primary,Backdrop,Thumb,Logo', imageTypeLimit: 1 }
+const CARD = { ...IMAGES, enableTotalRecordCount: false }
+
+async function homeData() {
+	const list = async (path, query) => (await get(path, { ...user(), ...CARD, ...query })).Items || []
+	const latest = async () => {
+		const views = (await get('/UserViews', user())).Items.filter(v => ['movies', 'tvshows'].includes(v.CollectionType))
+		return Promise.all(views.map(async v => ({
+			name: v.Name,
+			items: await get('/Items/Latest', { ...user(), ...IMAGES, parentId: v.Id, limit: 18, fields: 'Overview,Genres' }),
+		})))
+	}
+	const ids = mixes()
+	const [resume, next, news, sets, fav, mix] = await Promise.all([
+		list('/UserItems/Resume', { limit: 12, mediaTypes: 'Video' }),
+		list('/Shows/NextUp', { limit: 12, enableResumable: false }),
+		latest(),
+		list('/Items', { includeItemTypes: 'BoxSet', recursive: true, sortBy: 'SortName', limit: 30 }),
+		list('/Items', { includeItemTypes: 'Movie,Series', recursive: true, filters: 'IsFavorite', sortBy: 'SortName', limit: 40 }),
+		ids.length ? list('/Items', { ids: ids.join(',') }) : [],
+	])
+	return { resume, next, latest: news, sets, fav, mix: inOrder(mix, ids) }
+}
+
+export function parseHome(o) {
+	// Como "A continuación" de Apple: lo empezado y el próximo episodio, juntos
+	const resume = parseItems(o.resume)
+	const started = new Set(resume.map(i => i.seriesId).filter(Boolean))
+	const upNext = resume.concat(parseItems(o.next).filter(i => !started.has(i.seriesId)))
+	const latest = o.latest.map(l => ({ name: l.name, items: parseItems(l.items) }))
+	const rows = filled([
+		row('Seguir viendo', 'landscape', upNext),
+		{ ...row('Para dejar de fondo', 'landscape', parseItems(o.mix)), mix: true },
+		...latest.map(l => row(`Novedades en ${l.name}`, 'poster', l.items)),
+		row('Favoritos', 'poster', parseItems(o.fav)),
+		row('Colecciones', 'poster', parseItems(o.sets)),
+	])
+	const pools = latest.map(l => l.items.filter(i => i.backdrop && !i.isEpisode && i.type !== 'Season'))
+	const featured = new Map()
+	for (let n = 0; n < 3; n++) for (const p of pools) if (p[n]) featured.set(p[n].id, p[n])
+	return { featured: [...featured.values()].slice(0, 6), rows }
+}
+
+let lastHome = null
+const homeKey = () => `home-${session.userId}`
+
+/** Última versión guardada, para dibujar Inicio sin esperar a la red. */
+export function cachedHome() {
+	try {
+		const json = localStorage.getItem(homeKey())
+		if (!json) return null
+		const home = parseHome(JSON.parse(json))
+		lastHome = json
+		return home
+	} catch (e) { return null }
+}
+
+/** Devuelve null si no cambió nada desde la última vez. */
+export async function refreshHome() {
+	const data = await homeData()
+	const json = JSON.stringify(data)
+	if (json === lastHome) return null
+	const home = parseHome(data)
+	lastHome = json
+	try { localStorage.setItem(homeKey(), json) } catch (e) { localStorage.removeItem(homeKey()) }
+	return home
+}
+export const forgetHome = () => { lastHome = null }
+
+export const item = async id => parseItem(await get(`/Items/${id}`, user()))
+
+export async function episodes(seriesId) {
+	const all = await items(`/Shows/${seriesId}/Episodes`, { ...IMAGES, fields: 'Overview', isMissing: false })
+	return all.filter(e => e.season !== 0).concat(all.filter(e => e.season === 0)) // los especiales, al final
+}
+
+/** Biblioteca completa de un tipo. */
+export const library = (type, sort, genre, unplayed) => items('/Items', {
+	...CARD, includeItemTypes: type, recursive: true, sortBy: sort.key, sortOrder: sort.order || 'Descending',
+	genres: genre, filters: unplayed ? 'IsUnplayed' : null,
+})
+
+export const genres = async type => (await items('/Genres', { includeItemTypes: type, sortBy: 'SortName' })).map(g => g.name)
+
+export async function search(text) {
+	const [found, people] = await Promise.all([
+		items('/Items', { ...CARD, searchTerm: text, recursive: true, includeItemTypes: 'Movie,Series,BoxSet,Episode', limit: 80, fields: 'Overview' }),
+		items('/Persons', { searchTerm: text, limit: 16 }),
+	])
+	const of = type => found.filter(i => i.type === type)
+	return filled([
+		row('Películas', 'poster', of('Movie')), row('Series', 'poster', of('Series')), row('Colecciones', 'poster', of('BoxSet')),
+		row('Episodios', 'landscape', of('Episode')), row('Personas', 'person', people.filter(p => p.primary)),
+	])
+}
+
+/** Capítulos para mezclar: sin especiales, salvo que no haya otra cosa. */
+export async function shufflable(seriesId) {
+	const all = await episodes(seriesId)
+	const regular = all.filter(e => e.season !== 0)
+	return regular.length ? regular : all
+}
+
+/** Primero lo empezado de esa serie; si no hay nada, el próximo sin ver. */
+export async function nextUp(seriesId) {
+	const started = await items('/UserItems/Resume', { parentId: seriesId, limit: 1, mediaTypes: 'Video' })
+	return started[0] || (await items('/Shows/NextUp', { seriesId, limit: 1, enableResumable: true }))[0] || null
+}
+
+export async function episodeAfter(e) {
+	if (!e.seriesId) return null
+	const two = await items(`/Shows/${e.seriesId}/Episodes`, { startItemId: e.id, limit: 2, isMissing: false })
+	return two.find(x => x.id !== e.id) || null
+}
+
+export const similar = id => items(`/Items/${id}/Similar`, { limit: 14 })
+export const children = id => items('/Items', { ...CARD, parentId: id, sortBy: 'PremiereDate,SortName', fields: 'Overview,Genres' })
+
+/** Todo lo reproducible de una colección, abriendo las series en episodios. */
+export async function playable(setId) {
+	const lists = await Promise.all((await children(setId)).map(it => {
+		if (it.type === 'Series') return shufflable(it.id)
+		if (['Movie', 'Episode', 'Video'].includes(it.type)) return [it]
+		return items('/Items', { parentId: it.id, recursive: true, includeItemTypes: 'Movie,Episode,Video', sortBy: 'SortName' })
+	}))
+	return [].concat(...lists)
+}
+
+export const withPerson = id => items('/Items', {
+	...CARD, personIds: id, recursive: true, includeItemTypes: 'Movie,Series', sortBy: 'PremiereDate', sortOrder: 'Descending',
+})
+
+export const setPlayed = (id, on) => request(on ? 'POST' : 'DELETE', url(`/UserPlayedItems/${id}`, user()))
+export const setFavorite = (id, on) => request(on ? 'POST' : 'DELETE', url(`/UserFavoriteItems/${id}`, user()))
+
+// Reproducción
+
+export const playbackInfo = (id, { profile, startMs, audio, subtitle, mode, bitrate }) => post(`/Items/${id}/PlaybackInfo`, user(), {
+	UserId: session.userId,
+	DeviceProfile: profile,
+	MaxStreamingBitrate: bitrate,
+	StartTimeTicks: Math.round(startMs * TICKS_PER_MS),
+	AudioStreamIndex: audio ?? undefined,
+	SubtitleStreamIndex: subtitle,
+	EnableDirectPlay: mode === DIRECT,
+	EnableDirectStream: mode !== TRANSCODE,
+	EnableTranscoding: true,
+	AllowVideoStreamCopy: mode !== TRANSCODE,
+	AllowAudioStreamCopy: mode !== TRANSCODE,
+	AutoOpenLiveStream: true,
+})
+
+let reports = Promise.resolve()
+
+/** En fila: el "fin" nunca puede llegar antes que el avance anterior. */
+export function report(event, body) {
+	reports = reports.then(() => request('POST', url(`/Sessions/Playing${event}`), { body, keepalive: true, timeout: 10000 }))
+		.catch(e => console.warn('No se pudo informar el avance', e))
+	return reports
+}
+
+/** Libera la conversión del servidor cuando no se informa el fin de la reproducción. */
+export const stopEncoding = playSessionId =>
+	request('DELETE', url('/Videos/ActiveEncodings', { deviceId: session.deviceId, playSessionId }), { keepalive: true }).catch(() => {})
+
+export const segments = async id => ((await get(`/MediaSegments/${id}`)).Items || [])
+	.map(s => ({ type: s.Type, startMs: s.StartTicks / TICKS_PER_MS, endMs: s.EndTicks / TICKS_PER_MS }))
+	.filter(s => s.endMs - s.startMs >= 3000)
+
+export const trickplayTile = async (id, t, tile) => (await request('GET', url(`/Videos/${id}/Trickplay/${t.width}/${tile}.jpg`))).blob()

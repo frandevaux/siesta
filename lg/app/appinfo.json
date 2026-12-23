@@ -1,0 +1,16 @@
+{
+	"id": "io.github.frandevaux.siesta",
+	"version": "0.4.0",
+	"vendor": "Siesta",
+	"type": "web",
+	"main": "index.html",
+	"title": "Siesta",
+	"appDescription": "Cliente liviano para Jellyfin",
+	"icon": "icon.png",
+	"largeIcon": "icon-large.png",
+	"splashBackground": "splash.png",
+	"bgColor": "#000000",
+	"iconColor": "#000000",
+	"resolution": "1920x1080",
+	"disableBackHistoryAPI": true
+}

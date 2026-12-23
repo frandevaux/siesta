@@ -1,0 +1,114 @@
+export const TICKS_PER_MS = 10000
+
+const ref = (itemId, type, tag) => (itemId && tag ? { itemId, type, tag } : null)
+
+export function parseItem(o) {
+	const id = o.Id
+	const tags = o.ImageTags || {}
+	const user = o.UserData || {}
+	const source = (o.MediaSources || [])[0]
+	const it = {
+		id,
+		type: o.Type || '',
+		name: o.Name || '',
+		seriesId: o.SeriesId || null,
+		seriesName: o.SeriesName || null,
+		season: o.ParentIndexNumber ?? null,
+		episode: o.IndexNumber ?? null,
+		year: o.ProductionYear ?? null,
+		runtimeMs: (o.RunTimeTicks || 0) / TICKS_PER_MS,
+		overview: o.Overview || null,
+		genres: o.Genres || [],
+		rating: o.OfficialRating || null,
+		score: o.CommunityRating ?? null,
+		role: o.Role || null,
+		primary: ref(id, 'Primary', tags.Primary || o.PrimaryImageTag),
+		thumb: ref(id, 'Thumb', tags.Thumb) || ref(o.ParentThumbItemId, 'Thumb', o.ParentThumbImageTag),
+		backdrop: ref(id, 'Backdrop', (o.BackdropImageTags || [])[0]) || ref(o.ParentBackdropItemId, 'Backdrop', (o.ParentBackdropImageTags || [])[0]),
+		logo: ref(id, 'Logo', tags.Logo) || ref(o.ParentLogoItemId, 'Logo', o.ParentLogoImageTag),
+		positionMs: (user.PlaybackPositionTicks || 0) / TICKS_PER_MS,
+		played: !!user.Played,
+		favorite: !!user.IsFavorite,
+		badges: badges(source ? source.MediaStreams || [] : []),
+		trickplay: parseTrickplay(o.Trickplay),
+		chapters: (o.Chapters || []).map((c, i) => ({ name: c.Name || `Capítulo ${i + 1}`, startMs: (c.StartPositionTicks || 0) / TICKS_PER_MS })),
+	}
+	it.isEpisode = it.type === 'Episode'
+	it.episodeCode = it.season != null && it.episode != null ? `T${it.season} E${it.episode}` : null
+	it.poster = (it.isEpisode && ref(it.seriesId, 'Primary', o.SeriesPrimaryImageTag)) || it.primary
+	// Imagen apaisada para tarjetas: el fotograma del episodio o el arte del título
+	it.landscape = it.isEpisode ? it.primary || it.thumb || it.backdrop : it.thumb || it.backdrop || it.primary
+	const seen = new Set()
+	it.people = (o.People || []).filter(p => !seen.has(p.Id) && seen.add(p.Id)).slice(0, 16).map(p => parseItem({ ...p, Type: 'Person' }))
+	return it
+}
+
+export const parseItems = list => (list || []).map(parseItem)
+
+export const progress = it => (it.runtimeMs > 0 && it.positionMs > 0 ? Math.min(1, it.positionMs / it.runtimeMs) : 0)
+
+/** Lo que se ve en una tarjeta: si no cambió, no hace falta redibujarla. */
+const stamp = it => [it.id, it.positionMs, it.played, it.name, it.primary && it.primary.tag].join()
+export const sameItems = (a, b) => a.length === b.length && a.every((it, i) => stamp(it) === stamp(b[i]))
+
+function badges(streams) {
+	const video = streams.find(s => s.Type === 'Video')
+	if (!video) return []
+	const audio = streams.find(s => s.Type === 'Audio')
+	const range = video.VideoRangeType || ''
+	return [
+		video.Width >= 3000 ? '4K' : video.Width >= 1200 ? 'HD' : null,
+		range.startsWith('DOVI') ? 'Dolby Vision' : range.startsWith('HDR10') ? 'HDR' : range === 'HLG' ? 'HLG' : null,
+		{ 8: '7.1', 6: '5.1' }[audio && audio.Channels] || null,
+		streams.some(s => s.Type === 'Subtitle') ? 'CC' : null,
+	].filter(Boolean)
+}
+
+function parseTrickplay(sources) {
+	const source = Object.values(sources || {})[0]
+	const t = Object.values(source || {}).sort((a, b) => a.Width - b.Width)[0]
+	return t && t.Width > 0 && t.Height > 0 && t.TileWidth > 0 && t.TileHeight > 0 && t.Interval > 0
+		? { width: t.Width, height: t.Height, cols: t.TileWidth, rows: t.TileHeight, intervalMs: t.Interval } : null
+}
+
+export function runtime(ms) {
+	const min = Math.max(1, Math.floor(ms / 60000))
+	return min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`
+}
+
+export function clock(ms) {
+	const s = Math.floor(Math.max(0, ms) / 1000)
+	const pad = n => String(n).padStart(2, '0')
+	const m = Math.floor(s / 60)
+	return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(m % 60)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
+}
+
+/** Mezcla sin repetir hasta agotar la lista, y sin arrancar la vuelta nueva con lo último que sonó. */
+export function reshuffle(items, last, random = Math.random) {
+	const mixed = items.slice()
+	for (let i = mixed.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1))
+		;[mixed[i], mixed[j]] = [mixed[j], mixed[i]]
+	}
+	if (mixed.length > 1 && mixed[0] === last) mixed.push(mixed.shift())
+	return mixed
+}
+
+/** Pone id primero, sin repetirlo. */
+export const recent = (ids, id, limit = 12) => [id, ...ids.filter(i => i !== id)].slice(0, limit)
+
+/** El servidor no garantiza el orden cuando se piden ids sueltos. */
+export const inOrder = (list, ids) => list.slice().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id))
+
+/** Corrección de subtítulos para mostrar: "+0,5 s". */
+export const shiftLabel = ms => (ms ? `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(1).replace('.', ',')} s` : 'sin corrección')
+
+const LANGUAGES = {
+	spa: 'es', esp: 'es', eng: 'en', por: 'pt', fre: 'fr', fra: 'fr', ita: 'it', ger: 'de', deu: 'de', jpn: 'ja', kor: 'ko',
+}
+
+/** El servidor informa el idioma con dos o tres letras según el archivo. */
+export function sameLanguage(a, b) {
+	const norm = s => { const l = (s || '').toLowerCase().split('-')[0]; return LANGUAGES[l] || l }
+	return !!a && norm(a) === norm(b)
+}

@@ -1,0 +1,34 @@
+Siesta para LG - cliente no oficial de Jellyfin para webOS TV
+Copyright (C) 2026 Los autores de Siesta
+
+Este programa es software libre: se puede redistribuir y modificar según los
+términos de la Licencia Pública General de GNU, versión 3 o (a elección)
+cualquier versión posterior. Se distribuye SIN NINGUNA GARANTÍA. Ver LICENSE.
+Código fuente: https://github.com/frandevaux/siesta (carpeta lg)
+
+--------------------------------------------------------------------------------
+Código derivado
+
+- src/profile.js y src/player.js: parten de la versión para Android TV de Siesta, que en esos
+  archivos adapta partes de DUNE y de Jellyfin for Android TV.
+- src/profile.js y src/tv.js: siguen además las reglas para webOS de jellyfin-web.
+
+DUNE - Jellyfin Android TV Client
+Copyright (C) 2023-2025 Sam42a
+https://github.com/Sam42a/DUNE
+
+Jellyfin for Android TV
+Copyright (C) 2017-2025 Jellyfin Contributors
+https://github.com/jellyfin/jellyfin-androidtv
+
+Jellyfin Web
+Copyright (C) Jellyfin Contributors
+https://github.com/jellyfin/jellyfin-web
+
+Los tres se distribuyen bajo la GPL versión 2; DUNE y Jellyfin Web indican "o cualquier
+versión posterior".
+
+--------------------------------------------------------------------------------
+Tipografía
+
+- Inter    OFL-1.1    https://rsms.me/inter (app/fonts/INTER-LICENSE.txt)

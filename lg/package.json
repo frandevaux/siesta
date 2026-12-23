@@ -1,0 +1,24 @@
+{
+	"name": "siesta-lg",
+	"version": "0.4.0",
+	"private": true,
+	"license": "GPL-3.0-or-later",
+	"type": "module",
+	"scripts": {
+		"build": "node tools/build.mjs",
+		"test": "node --test test/*.test.js",
+		"package": "npm run build && ares-package --no-minify app -o dist && node tools/ipk.mjs",
+		"install:tv": "ares-install dist/siesta-lg.ipk",
+		"launch": "ares-launch io.github.frandevaux.siesta",
+		"debug": "ares-inspect --app io.github.frandevaux.siesta --open",
+		"e2e:nav": "node test/nav.mjs",
+		"e2e:player": "node test/player.mjs",
+		"e2e:ambient": "node test/ambient.mjs",
+		"screenshots": "node tools/capturas.mjs"
+	},
+	"devDependencies": {
+		"@webos-tools/cli": "^3.2.6",
+		"esbuild": "^0.28.2",
+		"playwright-core": "^1.66.1"
+	}
+}
