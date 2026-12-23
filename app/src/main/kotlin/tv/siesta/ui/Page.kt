@@ -105,7 +105,9 @@ abstract class Page(protected val host: MainActivity) : ViewGroup(host), Screen 
 	private fun targetFor(s: Int): Float {
 		if (s < 0 || s >= tops.size) return 0f
 		val max = tops.last() + rows.last().measuredHeight + dp(28) - height
-		return (tops[s] - dp(52)).coerceIn(0, max.coerceAtLeast(0)).toFloat()
+		// Las temporadas quedan a la vista mientras se recorren los episodios
+		val top = if (s > 0 && rows[s - 1].row.style == RowStyle.SEASON) tops[s - 1] else tops[s]
+		return (top - dp(52)).coerceIn(0, max.coerceAtLeast(0)).toFloat()
 	}
 
 	private fun go(s: Int) {

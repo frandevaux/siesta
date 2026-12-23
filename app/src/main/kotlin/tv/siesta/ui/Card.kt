@@ -25,9 +25,11 @@ import tv.siesta.data.RowStyle
 
 /** Medidas (px) y pinceles compartidos por todas las tarjetas de un estilo. */
 class CardSpec private constructor(c: Context, val style: RowStyle) {
-	val imageW = c.dp(when (style) { RowStyle.LANDSCAPE -> 201; RowStyle.EPISODE -> 240; RowStyle.POSTER -> 127; RowStyle.PERSON -> 104; RowStyle.SEASON -> 128 })
+	val imageW = c.dp(when (style) { RowStyle.LANDSCAPE -> 201; RowStyle.EPISODE -> 240; RowStyle.POSTER -> 127; RowStyle.PERSON -> 104; RowStyle.SEASON -> 118 })
 	val imageH = c.dp(when (style) { RowStyle.LANDSCAPE -> 113; RowStyle.EPISODE -> 135; RowStyle.POSTER -> 190; RowStyle.PERSON -> 104; RowStyle.SEASON -> 36 })
-	val gap = c.dp(when (style) { RowStyle.SEASON -> 10; else -> 20 })
+	val gap = c.dp(when (style) { RowStyle.SEASON -> 0; else -> 20 })
+	/** Las temporadas son texto suelto, centrado en su lugar: se corren para que la primera quede alineada con lo demás. */
+	val inset = c.dp(if (style == RowStyle.SEASON) 17 else 0)
 	val height = imageH + c.dp(when (style) { RowStyle.LANDSCAPE -> 46; RowStyle.EPISODE -> 92; RowStyle.POSTER -> 30; RowStyle.PERSON -> 44; RowStyle.SEASON -> 0 })
 	val step = imageW + gap
 	/** Oscurece de a poco el tercio de abajo de la imagen. */
@@ -37,7 +39,9 @@ class CardSpec private constructor(c: Context, val style: RowStyle) {
 	val radius = when (style) { RowStyle.PERSON, RowStyle.SEASON -> imageH / 2f; else -> c.dp(10f) }
 	val growth = when (style) { RowStyle.POSTER -> .09f; RowStyle.SEASON -> .05f; else -> .08f }
 
-	val title = text(c, 13f, Fonts.semibold, TEXT)
+	val title = text(c, if (style == RowStyle.SEASON) 14f else 13f, Fonts.semibold, TEXT)
+	/** Texto negro sobre blanco, para lo enfocado. */
+	val picked = TextPaint(title).apply { color = Color.BLACK }
 	val sub = text(c, 12f, Fonts.regular, TEXT_2)
 	val body = text(c, 11.5f, Fonts.regular, TEXT_3)
 
@@ -199,13 +203,20 @@ class Card(context: Context, private val spec: CardSpec) : View(context) {
 		p.alpha = old
 	}
 
+	/** Como las pestañas de arriba: rayita en la actual, píldora blanca en la enfocada. */
 	private fun drawChip(c: Canvas) {
-		fill.color = if (isFocused) Color.WHITE else if (isActivated) 0x4DFFFFFF else 0x1FFFFFFF
-		c.drawRoundRect(rect, spec.radius, spec.radius, fill)
-		val old = spec.title.color
-		spec.title.color = if (isFocused) Color.BLACK else TEXT
-		c.drawText(line1, 0, line1.length, (rect.right - spec.title.measureText(line1, 0, line1.length)) / 2, rect.bottom / 2 + dp(4.5f), spec.title)
-		spec.title.color = old
+		val w = spec.title.measureText(line1, 0, line1.length)
+		val x = (rect.right - w) / 2
+		val y = rect.bottom / 2
+		fill.color = Color.WHITE
+		if (isFocused) c.drawRoundRect(x - dp(15f), y - dp(15f), x + w + dp(15f), y + dp(15f), dp(15f), dp(15f), fill)
+		else if (isActivated) c.drawRoundRect(rect.right / 2 - dp(7f), y + dp(10.5f), rect.right / 2 + dp(7f), y + dp(13f), dp(1.25f), dp(1.25f), fill)
+		val p = if (isFocused) spec.picked else spec.title
+		if (!isFocused) {
+			p.color = if (isActivated) Color.WHITE else 0xB3F5F5F7.toInt()
+			p.setShadowLayer(dp(4f), 0f, dp(.5f), 0x99000000.toInt())
+		}
+		c.drawText(line1, 0, line1.length, x, y + dp(5f), p)
 	}
 
 	private fun drawProgress(c: Canvas, progress: Float) {

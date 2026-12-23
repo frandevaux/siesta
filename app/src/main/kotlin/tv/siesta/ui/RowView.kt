@@ -22,7 +22,7 @@ class RowView(
 	private val spec = CardSpec.of(context, row.style)
 	private val titleView: TextView? = if (row.title.isEmpty()) null else context.label(17f, Fonts.semibold).apply { text = row.title }
 	private val titleH = if (titleView != null) dp(TITLE) else 0
-	private val side = dp(SIDE)
+	private val side = dp(SIDE) - spec.inset
 	private var offset = 0
 	private var loading = false
 	var selected = row.start.coerceIn(0, (row.items.size - 1).coerceAtLeast(0))

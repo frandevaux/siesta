@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import androidx.core.graphics.PathParser
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.TypedValue
@@ -162,6 +164,49 @@ class DotsPill(context: Context, label: String, action: () -> Unit) : Pill(conte
 		super.onDraw(canvas)
 		dot.color = currentTextColor
 		for (i in -1..1) canvas.drawCircle(width / 2f + i * dp(6.5f), height / 2f, dp(2f), dot)
+	}
+}
+
+/** Trazos en una grilla de 24. */
+enum class Icon(data: String) {
+	MIX("M3,7 H6.5 C11,7 13,17 17.5,17 H21 M3,17 H6.5 C8.1,17 9.3,15.8 10.4,14.1 M13.6,9.9 C14.7,8.2 15.900,7 17.500,7 H21 M18,4 L21,7 L18,10 M18,14 L21,17 L18,20"),
+	SEEN("M5,12.5 L10,17.5 L19.500,7"),
+	HEART("M12,20 C5,15.5 3,12 3,8.8 A4.8,4.8 0 0 1 12,6.5 A4.8,4.8 0 0 1 21,8.8 C21,12 19,15.5 12,20 Z"),
+	RESTART("M4,12 A8,8 0 1 0 6.600,6.100 L4,8.500 M4,4 V8.500 H8.500"),
+	SERIES("M3,8 H21 V20 H3 Z M8,3.500 L12,8 L16,3.500");
+
+	val path: Path = PathParser.createPathFromPathData(data)
+}
+
+/** Redondo, con un ícono: el nombre aparece debajo solo con el foco. [on] lo muestra relleno. */
+class IconPill(context: Context, private val icon: Icon, private val label: String, private val on: Boolean = false, action: () -> Unit) : Pill(context, "", { action() }) {
+	private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 2.2f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+	private val name = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		textSize = dp(11.5f); typeface = Fonts.semibold; color = TEXT; textAlign = Paint.Align.CENTER
+		setShadowLayer(dp(4f), 0f, dp(.5f), 0x99000000.toInt())
+	}
+
+	init { contentDescription = label; setPadding(0, 0, 0, 0) }
+
+	override fun onDraw(canvas: Canvas) {
+		super.onDraw(canvas)
+		val back = if (isFocused) Color.WHITE else 0xFF2C2C2E.toInt()
+		val s = dp(19f) / 24
+		canvas.save()
+		canvas.translate(width / 2f - 12 * s, height / 2f - 12 * s)
+		canvas.scale(s, s)
+		pen.color = currentTextColor
+		if (on && icon == Icon.SEEN) {
+			// Tilde calada en un disco
+			pen.style = Paint.Style.FILL
+			canvas.drawCircle(12f, 12f, 12f, pen)
+			pen.color = back
+			canvas.scale(.72f, .72f, 12f, 12f)
+		}
+		pen.style = if (on && icon == Icon.HEART) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+		canvas.drawPath(icon.path, pen)
+		canvas.restore()
+		if (isFocused) canvas.drawText(label, width / 2f, height + dp(15f), name)
 	}
 }
 

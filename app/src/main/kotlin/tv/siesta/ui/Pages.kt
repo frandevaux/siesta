@@ -251,7 +251,7 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 		setRows(buildList {
 			val seasons = seasons()
 			if (seasons.size > 1) add(Row("", RowStyle.SEASON, seasons, seasons.indexOfFirst { it.season == episodes.getOrNull(start)?.season }.coerceAtLeast(0)))
-			add(Row("Episodios", RowStyle.EPISODE, episodes, start))
+			add(Row(if (seasons.size > 1) "" else "Episodios", RowStyle.EPISODE, episodes, start))
 			add(Row(if (item.type == "Person") "En tu biblioteca" else "En esta colección", RowStyle.POSTER, contents))
 			add(Row("Reparto y equipo", RowStyle.PERSON, item.people))
 			add(similarRow)
@@ -310,19 +310,19 @@ class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 			"BoxSet", "Season" -> pills += Pill(host, "Reproducir") { host.play(item) }
 			else -> if (item.positionMs > 0) {
 				pills += Pill(host, "Continuar · quedan ${formatRuntime(item.runtimeMs - item.positionMs)}") { host.play(item) }
-				pills += Pill(host, "Desde el principio") { host.play(item, fromStart = true) }
+				pills += IconPill(host, Icon.RESTART, "Desde el principio") { host.play(item, fromStart = true) }
 			} else pills += Pill(host, "Reproducir") { host.play(item) }
 		}
 		// Una temporada dura en pantalla lo que tarda en llegar su serie
 		if (item.type == "Season") return hero.setButtons(*pills.toTypedArray())
-		if (item.type == "Series" || item.type == "BoxSet") pills += Pill(host, "Mezclar") { host.play(item, shuffle = true) }
-		if (item.type != "Person" && item.type != "BoxSet") pills += Pill(host, if (item.played) "✓  Visto" else "Marcar visto") { toggle { on ->
+		if (item.type == "Series" || item.type == "BoxSet") pills += IconPill(host, Icon.MIX, "Mezclar") { host.play(item, shuffle = true) }
+		if (item.type != "Person" && item.type != "BoxSet") pills += IconPill(host, Icon.SEEN, if (item.played) "Visto" else "Marcar visto", item.played) { toggle { on ->
 			api.setPlayed(item.id, on); item.played = on; if (on) item.positionMs = 0
 		} }
-		if (item.isEpisode) item.seriesId?.let { id -> pills += Pill(host, "Ver la serie") {
+		if (item.isEpisode) item.seriesId?.let { id -> pills += IconPill(host, Icon.SERIES, "Ver la serie") {
 			scope.launch { runCatching { api.item(id) }.onSuccess(host::open) }
 		} }
-		pills += Pill(host, if (item.favorite) "Quitar de favoritos" else "Favorito") { toggle(played = false) { on ->
+		pills += IconPill(host, Icon.HEART, if (item.favorite) "Quitar de favoritos" else "Favorito", item.favorite) { toggle(played = false) { on ->
 			api.setFavorite(item.id, on); item.favorite = on
 		} }
 		hero.setButtons(*pills.toTypedArray())

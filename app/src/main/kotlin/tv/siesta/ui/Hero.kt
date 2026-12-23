@@ -86,7 +86,7 @@ class Hero(context: Context, private val onPick: (() -> Unit)? = null) : LinearL
 	fun setButtons(vararg pills: Pill) {
 		val focused = (0 until buttons.childCount).firstOrNull { buttons.getChildAt(it).isFocused }
 		buttons.removeAllViews()
-		for (p in pills) buttons.addView(p, LayoutParams(WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { rightMargin = dp(12) })
+		for (p in pills) buttons.addView(p, LayoutParams(if (p is IconPill) dp(42) else WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { rightMargin = dp(12) })
 		if (focused != null) focusButton(focused.coerceAtMost(pills.size - 1))
 	}
 
