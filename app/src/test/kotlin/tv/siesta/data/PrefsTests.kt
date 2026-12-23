@@ -34,6 +34,8 @@ class PrefsTests : FunSpec({
 		val all = listOf("a", "b", "c", "d").map { title(it, "Movie") } + listOf("s", "t", "u").map { title(it, "Series") }
 		// Ni lo que se saltea ni lo ya mostrado cortan la alternancia
 		pickFeatured(all, listOf("b"), setOf("s")).map { it.id } shouldBe listOf("a", "t", "c", "u", "d", "b")
+		// Con todas las series ya mostradas, vuelven desde la más vieja en vez de desaparecer
+		pickFeatured(all, listOf("s", "t", "u"), emptySet()).map { it.id } shouldBe listOf("a", "u", "b", "t", "c", "s")
 	}
 	test("con pocos títulos, el carrusel arranca cada vez con uno distinto") {
 		val all = ('a'..'f').map { parseItem(org.json.JSONObject("""{"Id":"$it","Name":"$it","Type":"Movie","BackdropImageTags":["t"]}""")) }
