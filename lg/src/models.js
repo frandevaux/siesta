@@ -126,6 +126,18 @@ export function leastSeenFirst(list, shown) {
 	return list.slice().sort((a, b) => age(b) - age(a))
 }
 
+/**
+ * Cuánto oscurecer arriba según el brillo (percentil 90) de la zona de las pestañas: casi nada en una imagen oscura,
+ * bastante en un cielo blanco. A la altura del texto la curva ya bajó al 80 %. data = píxeles RGBA.
+ */
+export function topShade(data) {
+	const light = []
+	for (let i = 0; i < data.length; i += 4) light.push((data[i] * .3 + data[i + 1] * .59 + data[i + 2] * .11) / 255)
+	light.sort((a, b) => a - b)
+	const bright = Math.max(.01, light[Math.floor(light.length * .9)])
+	return Math.min(.85, Math.max(.2, (1 - .36 / bright) / .8))
+}
+
 /** El servidor no garantiza el orden cuando se piden ids sueltos. */
 export const inOrder = (list, ids) => list.slice().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id))
 

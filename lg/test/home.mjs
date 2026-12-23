@@ -288,25 +288,28 @@ try {
 	check('sin backdrop-filter', await page.evaluate(() => [...document.querySelectorAll('*')].every(e => ['none', undefined].includes(getComputedStyle(e).backdropFilter))))
 	// Contraste (WCAG) de cada pestaña contra lo que tiene detrás, sin contar la sombra. Blanco puro es el peor caso posible
 	const readable = async () => {
-		const tabs = await page.evaluate(() => [...document.querySelectorAll('.tab:not(.on)')].map(e => { const r = e.getBoundingClientRect(); return { at: [Math.round(r.left + 22), Math.round(r.top + 30)], alpha: Number((/, ([\d.]+)\)$/.exec(getComputedStyle(e).color.replace(/^rgb\(.*/, ', 1)')) || [])[1]) } }))
+		const tabs = await page.evaluate(() => [...document.querySelectorAll('.tab:not(.on)')].map(e => { const r = e.getBoundingClientRect(); return { at: [Math.round(r.left + 22), Math.round(r.top + 42)], alpha: Number((/, ([\d.]+)\)$/.exec(getComputedStyle(e).color.replace(/^rgb\(.*/, ', 1)')) || [])[1]) } }))
 		const light = c => c.map(v => v / 255).map(v => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0)
 		const back = await colors(tabs.map(t => t.at))
 		return Math.min(...back.map((c, i) => (light(c.map(v => 245 * tabs[i].alpha + v * (1 - tabs[i].alpha))) + .05) / (light(c) + .05)))
 	}
-	await solid('m4'); await shot('4-vidrio-fondo-blanco')
+	await solid('m4'); await shot('4-pestanas-fondo-blanco')
 	let contrast = await readable()
-	check('las pestañas se leen sobre una imagen blanca', contrast >= 2.6, contrast.toFixed(2))
+	check('las pestañas se leen sobre una imagen blanca', contrast >= 3, contrast.toFixed(2))
 	console.log('  · contraste mínimo', contrast.toFixed(2))
-	await solid('m7')
-	// Cada par: adentro de la barra, arriba de todo, y el fondo pegado a su borde
-	const pairs = await colors([].concat(...[500, 800, 1100, 1400].map(x => [[x, 44], [x, 35]])))
-	let off = 0
-	for (let i = 0; i < pairs.length; i += 2) for (let k = 0; k < 3; k++) off = Math.max(off, Math.abs(pairs[i][k] - (pairs[i + 1][k] * .4 + [44, 44, 46][k] * .6)))
-	check('la barra deja ver el fondo de su lugar', off < 6, off.toFixed(1))
-	await shot('7-barra-de-pestanas')
-	const during = await page.evaluate(async () => { host.backdrop.blur(true); await new Promise(r => setTimeout(r, 200)); const s = getComputedStyle(document.querySelector('.nav')); return [s.backgroundImage.slice(0, 20), Number(getComputedStyle(document.querySelector('.nav'), '::before').opacity)] })
-	check('la barra acompaña el fundido del fondo', /cross-fade/.test(during[0]) && during[1] > .01 && during[1] < .5, String(during))
-	await page.evaluate(() => host.backdrop.blur(false)); await page.waitForTimeout(600)
+	const [top, below] = await colors([[1800, 20], [1800, 300]])
+	check('el sombreado oscurece arriba y termina antes del 28 % de la pantalla', top[0] < 70 && below[0] > 250, `${top} / ${below}`)
+	const tabs = () => page.evaluate(() => {
+		const css = (e, p) => getComputedStyle(e, p)
+		const nav = document.querySelector('.nav'), now = document.querySelector('.tab.now'), other = document.querySelector('.tab:not(.now)'), m = css(now, '::after')
+		return { nav: [css(nav).backgroundColor, css(nav).backgroundImage, css(nav, '::before').content].join(), now: css(now).color, back: css(now).backgroundColor, other: css(other).color, shadow: css(other).textShadow !== 'none', mark: m.content === 'none' ? '' : `${m.width} ${m.height} ${m.backgroundColor}` }
+	})
+	let t = await tabs()
+	check('sin barra ni vidrio detrás', t.nav === 'rgba(0, 0, 0, 0),none,none', t.nav)
+	check('la actual, blanca con rayita; las otras al 80 % con sombra', t.now === 'rgb(255, 255, 255)' && t.back === 'rgba(0, 0, 0, 0)' && t.mark === '28px 5px rgb(255, 255, 255)' && t.other === 'rgba(245, 245, 247, 0.8)' && t.shadow, JSON.stringify(t))
+	await key('ArrowUp'); t = await tabs()
+	check('con foco, píldora blanca con texto negro y sin rayita', t.now === 'rgb(0, 0, 0)' && t.back === 'rgb(255, 255, 255)' && !t.mark, JSON.stringify(t))
+	await key('ArrowDown')
 	await solid('m7'); await key('Enter')
 	await until(() => host.pages.length === 2); await page.waitForTimeout(1200)
 	let g = await frosted('.page:not([style*="none"]) .hero .pill')
@@ -332,10 +335,8 @@ try {
 	check('los filtros muestran el fondo desenfocado que tienen detrás', g.count === 3 && g.worst < 8, JSON.stringify(g))
 	await shot('6-filtros')
 	contrast = await readable()
-	const [inside, outside] = await colors([[960, 45], [960, 35]])
-	check('ahí la barra lleva el velo de los botones y se distingue del fondo', Math.abs(inside[0] - (outside[0] * .82 + 46)) < 4 && inside[0] - outside[0] > 20, `${inside} / ${outside}`)
 	console.log('  · contraste mínimo desenfocado', contrast.toFixed(2))
-	check('las pestañas se leen sobre el fondo desenfocado', contrast >= 2.6, contrast.toFixed(2))
+	check('las pestañas se leen sobre el fondo desenfocado', contrast >= 3, contrast.toFixed(2))
 
 	// Cierre de sesión y servidor sin Quick Connect
 	quick = false

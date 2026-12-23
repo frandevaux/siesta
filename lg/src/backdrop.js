@@ -1,5 +1,6 @@
 import { image } from './api.js'
 import { el } from './dom.js'
+import { topShade } from './models.js'
 
 const W = 1920, H = 1080, SW = 192, SH = 108
 
@@ -37,7 +38,6 @@ export class Backdrop {
 	blur(on) { if (on !== this.blurred) { this.blurred = on; this.present() } }
 
 	present() {
-		this.el.parentNode.classList.toggle('soft', this.blurred || !this.art)
 		const glass = this.art && (this.blurred ? this.art.softGlass : this.art.glass)
 		if (glass !== this.glass) {
 			this.glass = glass
@@ -89,7 +89,7 @@ async function pane(from, blur) {
 	const g = c.getContext('2d', { alpha: false })
 	g.drawImage(from, 0, 0, SW, SH)
 	if (blur) {
-		// Encima de la nítida: solo, el desenfoque se mezclaría con negro en los bordes, donde están las pestañas
+		// Encima de la nítida: solo, el desenfoque se mezclaría con negro en los bordes
 		g.filter = `blur(${blur}px)`
 		g.drawImage(from, 0, 0, SW, SH)
 	}
@@ -114,6 +114,11 @@ function load(ref) {
 			cover(g, img, W, H)
 			shade(g, 0, 0, W * .85, 0, .88)
 			shade(g, 0, H, 0, H * .3, .95)
+			// Arriba, para que se lean las pestañas. El brillo se mide en chico: leer el lienzo grande es lento
+			const small = canvas(SW, SH).getContext('2d', { alpha: false })
+			small.imageSmoothingQuality = 'high'
+			cover(small, img, SW, SH)
+			shade(g, 0, 0, 0, H * .26, topShade(small.getImageData(38, 3, 116, 10).data))
 
 			const soft = canvas(SW, SH)
 			const s = soft.getContext('2d', { alpha: false })

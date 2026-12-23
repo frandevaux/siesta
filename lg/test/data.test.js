@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clock, inOrder, leastSeenFirst, markShown, parseItem, alternate, pickFeatured, recent, reshuffle, runtime, shiftLabel } from '../src/models.js'
+import { clock, inOrder, leastSeenFirst, markShown, parseItem, alternate, pickFeatured, recent, reshuffle, runtime, shiftLabel, topShade } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
 
@@ -78,6 +78,17 @@ test('VTT: tiempos, estilos permitidos y HTML neutralizado', () => {
 	assert.equal(c.length, 2)
 	assert.deepEqual(c[0], { start: 1500, end: 3000, html: '<i>Hola</i> <br>1 &lt; 2', top: true })
 	assert.equal(c[1].start, 62000)
+})
+
+test('sombreado de las pestañas: según lo más claro que tienen detrás', () => {
+	const grey = (...v) => [].concat(...v.map(n => [n, n, n, 255]))
+	assert.equal(topShade(grey(0, 0)), .2)
+	assert.equal(topShade(grey(90, 90)), .2)
+	assert.ok(Math.abs(topShade(grey(255, 255)) - .8) < 1e-9)
+	assert.ok(Math.abs(topShade(grey(153, 153)) - .5) < 1e-9)
+	// Un punto brillante suelto no cuenta; una franja clara, sí
+	assert.equal(topShade(grey(...Array(19).fill(0), 255)), .2)
+	assert.ok(topShade(grey(...Array(16).fill(0), 255, 255, 255, 255)) > .79)
 })
 
 test('ASS: comas en el texto, etiquetas, dibujos y posición arriba', () => {
