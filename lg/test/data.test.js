@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clock, inOrder, parseItem, pickFeatured, recent, reshuffle, runtime, sameLanguage, shiftLabel } from '../src/models.js'
+import { clock, inOrder, leastSeenFirst, markShown, parseItem, pickFeatured, recent, reshuffle, runtime, sameLanguage, shiftLabel } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
 
@@ -31,6 +31,21 @@ test('destacados: evita lo mostrado y lo empezado, y afloja de a poco si no alca
 	assert.deepEqual(await pick(['a', 'b'], { busy: new Set(['a']), shown: ['a', 'b'], now: ['b'] }, 3), ['b'], 'lo empezado no entra nunca')
 	// Aunque el servidor ignore la lista de exclusión
 	assert.deepEqual((await pickFeatured(async () => [{ Id: 'a' }, { Id: 'b' }], { busy: new Set(['a']), shown: [], now: [] }, 2)).map(i => i.Id), ['b'])
+})
+
+test('destacados: con pocos títulos, cada apertura la encabeza otro', () => {
+	assert.deepEqual(markShown(['a', 'b', 'c'], ['x', 'b'], 9), ['a', 'c', 'b', 'x'])
+	assert.deepEqual(markShown([], ['x'], 9), ['x'])
+	assert.equal(markShown(['a', 'b', 'c'], ['x'], 3).length, 3)
+	assert.deepEqual(leastSeenFirst([{ Id: 'a' }, { Id: 'b' }, { Id: 'nuevo' }], ['a', 'b']).map(i => i.Id), ['nuevo', 'b', 'a'])
+	let shown = [], tanda = ['a', 'b', 'c', 'd']
+	const first = []
+	for (let i = 0; i < 8; i++) {
+		first.push(tanda[0])
+		shown = markShown(tanda, shown, 60)
+		tanda = leastSeenFirst(reshuffle(tanda).map(Id => ({ Id })), shown).map(i => i.Id)
+	}
+	assert.equal(first.join(''), 'abcdabcd')
 })
 
 test('corrección de subtítulos', () => {

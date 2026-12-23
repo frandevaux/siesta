@@ -111,6 +111,21 @@ export async function pickFeatured(ask, { busy, shown, now }, count = 6) {
 	return [...found.values()]
 }
 
+/**
+ * Suma una tanda a los últimos mostrados, del más reciente al más viejo. El segundo queda como el más viejo de la
+ * tanda: si la biblioteca es chica y se repiten, cada apertura la encabeza el siguiente.
+ */
+export function markShown(ids, shown, limit) {
+	const [first, ...rest] = ids
+	return first ? [first, ...rest.reverse(), ...shown.filter(i => !ids.includes(i))].slice(0, limit) : shown
+}
+
+/** Primero lo que nunca se mostró; después, lo que hace más que no aparece. */
+export function leastSeenFirst(list, shown) {
+	const age = i => { const n = shown.indexOf(i.Id); return n < 0 ? shown.length : n }
+	return list.slice().sort((a, b) => age(b) - age(a))
+}
+
 /** El servidor no garantiza el orden cuando se piden ids sueltos. */
 export const inOrder = (list, ids) => list.slice().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id))
 

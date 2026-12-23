@@ -146,6 +146,19 @@ try {
 	check('biblioteca chica: completa con lo ya visto', few.length === 6 && !few.some(i => RESUME.includes(i)), few.join())
 	const next = await reopen()
 	check('biblioteca chica: la tanda siguiente no es la misma', next.length === 6 && next.slice().sort().join() !== few.slice().sort().join(), next.join())
+	size = 9 // quedan justo 6: todas las tandas traen los mismos
+	await page.evaluate(() => localStorage.removeItem('featured'))
+	const first = []
+	for (let n = 0; n < 6; n++) first.push((await reopen())[0])
+	check('con 6 títulos, cada apertura la encabeza uno distinto', new Set(first).size === 6, first.join())
+	const same = []
+	for (let n = 0; n < 6; n++) {
+		const old = await page.evaluate(n => { host.home.index = n; host.home.turn(0); return host.home.featured[n].id }, n)
+		await leave(15 * 60000); await page.waitForTimeout(200); await ready()
+		const [now, index] = await page.evaluate(() => [host.home.featured[0].id, host.home.index])
+		if (now === old || index !== 0) same.push(n)
+	}
+	check('al renovar arranca en el primero y nunca es el que estaba a la vista', !same.length, same.join())
 	size = 120
 	await page.evaluate(() => { host.home.featured[0].id = 'm1'; host.home.sync() })
 	check('un destacado empezado retoma donde quedó', await page.evaluate(() => host.home.featured[0].positionMs) === 1500000)

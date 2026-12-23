@@ -17,7 +17,7 @@ export class HomePage extends Page {
 
 	/** Pone la tanda guardada en el carrusel; false si no hay. */
 	openFeatured() {
-		const items = openBatch(this.home.upNext)
+		const items = openBatch(this.home.upNext, (this.featured[this.index] || {}).id)
 		if (!items) return false
 		this.featured = items
 		this.index = 0
