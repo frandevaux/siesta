@@ -23,7 +23,7 @@ export function card(item, style) {
 	if (style === 'season') { e.textContent = item.name; return e }
 	const pic = el('pic', e)
 	const ref = style === 'poster' ? item.poster : style === 'person' ? item.primary : item.landscape
-	el('empty', pic, style === 'person' ? initials(item.name) : style === 'poster' ? item.name : '')
+	el('empty', pic, style === 'person' ? initials(item.name) : style === 'poster' ? item.label : '')
 	if (ref) {
 		const img = new Image()
 		img.decoding = 'async'
@@ -45,6 +45,7 @@ export function card(item, style) {
 		line1 = item.episode != null ? `${item.episode}. ${item.name}` : item.name
 		body = item.overview || ''
 	} else if (style === 'person') line2 = item.role || ''
+	else line1 = item.label
 	const text = el('text', e)
 	el('line1', text, line1)
 	if (line2) el('line2', text, line2)

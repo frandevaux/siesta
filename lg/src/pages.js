@@ -1,7 +1,7 @@
 import * as api from './api.js'
 import { el, focus, focused, pill, toast } from './dom.js'
 import { moreFeatured, openBatch, prepareBatch, remember, spent } from './featured.js'
-import { runtime } from './models.js'
+import { runtime, startOf } from './models.js'
 import { removeMix } from './prefs.js'
 import { Hero, Page } from './page.js'
 
@@ -184,6 +184,8 @@ export class DetailPage extends Page {
 		this.item = item
 		this.episodes = []
 		this.next = null
+		/** Novedades trae temporadas sueltas: se abre la serie completa, parada en esa. */
+		this.openAt = item.type === 'Season' ? item.episode : null
 		this.header.bind(item)
 		this.buttons()
 		this.setBackdrop(item.backdrop)
@@ -193,7 +195,10 @@ export class DetailPage extends Page {
 	async refresh() {
 		const turn = this.turn = (this.turn || 0) + 1
 		try {
-			const { id, type } = this.item
+			const { item } = this
+			const whole = item.type === 'Season' && item.seriesId
+			const id = whole || item.id
+			const type = whole ? 'Series' : item.type
 			const series = type === 'Series'
 			const alone = type === 'Person' || type === 'BoxSet'
 			const [full, similar, episodes, next, contents] = await Promise.all([
@@ -210,7 +215,7 @@ export class DetailPage extends Page {
 			this.header.bind(full)
 			this.buttons()
 			this.setBackdrop(full.backdrop || contents.map(c => c.backdrop).find(Boolean) || null)
-			const start = Math.max(0, episodes.findIndex(e => this.next && e.id === this.next.id))
+			const start = startOf(episodes, this.next, this.openAt)
 			const seasons = this.seasons()
 			this.setRows([
 				{ title: '', style: 'season', items: seasons.length > 1 ? seasons : [], start: Math.max(0, seasons.findIndex(s => s.season === (episodes[start] || {}).season)) },
@@ -242,14 +247,33 @@ export class DetailPage extends Page {
 	onRow(view) {
 		if (view.row.style === 'episode') view.onSelect = i => this.markSeason(i)
 		if (view.row.style === 'season') view.onSelect = i => {
-			clearTimeout(this.seasonJump)
-			this.seasonJump = setTimeout(() => {
-				const { season } = view.row.items[i]
-				view.setActive(i)
-				const episodes = this.row('episode')
-				if (episodes) episodes.jump(this.episodes.findIndex(e => e.season === season))
-			}, 180)
+			this.cancelJump()
+			this.seasonJump = setTimeout(() => this.showSeason(), 180)
 		}
+	}
+
+	/** Lleva la fila de episodios a la temporada elegida. */
+	showSeason() {
+		this.cancelJump()
+		const chips = this.row('season'), episodes = this.row('episode')
+		if (!chips || !episodes) return
+		const { season } = chips.row.items[chips.selected]
+		chips.setActive(chips.selected)
+		episodes.jump(this.episodes.findIndex(e => e.season === season))
+	}
+
+	cancelJump() { clearTimeout(this.seasonJump); this.seasonJump = null }
+
+	key(k) {
+		// Bajar sin esperar a que cambien los episodios: se cambian ya, para no enfocar los de antes
+		if (k === 'down' && this.seasonJump) this.showSeason()
+		super.key(k)
+	}
+
+	/** Con el puntero ya en otra fila, el salto pendiente la movería debajo de él. */
+	point(s) {
+		if (s !== this.section) this.cancelJump()
+		super.point(s)
 	}
 
 	buttons() {
@@ -265,6 +289,8 @@ export class DetailPage extends Page {
 				add('Desde el principio', () => host.play(item, { fromStart: true }))
 			} else add('Reproducir', () => host.play(item))
 		}
+		// Una temporada dura en pantalla lo que tarda en llegar su serie
+		if (type === 'Season') return this.header.setButtons(pills)
 		if (type === 'Series' || type === 'BoxSet') add('Mezclar', () => host.play(item, { shuffle: true }))
 		if (type !== 'Person' && type !== 'BoxSet') add(item.played ? '✓  Visto' : 'Marcar visto', () => this.toggle(async () => {
 			const on = !item.played
@@ -295,7 +321,7 @@ export class DetailPage extends Page {
 		else if (row.style !== 'season') this.host.open(item)
 	}
 
-	destroy() { super.destroy(); clearTimeout(this.seasonJump) }
+	destroy() { super.destroy(); this.cancelJump() }
 }
 
 /** Busca mientras se escribe, con el teclado de la tele (que también dicta). */

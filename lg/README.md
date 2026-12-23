@@ -86,6 +86,7 @@ Las de navegación y reproductor usan el Chrome instalado en la computadora.
 | `npm test` | Funciones puras |
 | `npm run e2e:nav` | Ingreso y navegación, contra la [demo pública de Jellyfin](https://demo.jellyfin.org) |
 | `npm run e2e:player` | Reproductor, contra un servidor simulado (necesita ffmpeg) |
+| `npm run e2e:seasons` | Temporadas sueltas de Novedades y salto entre temporadas |
 | `npm run e2e:home` | Ingreso con contraseña, carrusel de Inicio, botones y tarjetas (necesita ffmpeg) |
 | `npm run e2e:languages` | Idioma de los subtítulos y pistas elegidas a mano (necesita ffmpeg) |
 | `npm run e2e:subtitles` | Que nada tape los subtítulos (necesita ffmpeg) |

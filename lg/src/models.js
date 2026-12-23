@@ -36,12 +36,22 @@ export function parseItem(o) {
 	}
 	it.isEpisode = it.type === 'Episode'
 	it.episodeCode = it.season != null && it.episode != null ? `T${it.season} E${it.episode}` : null
-	it.poster = (it.isEpisode && ref(it.seriesId, 'Primary', o.SeriesPrimaryImageTag)) || it.primary
+	const seriesPoster = ref(it.seriesId, 'Primary', o.SeriesPrimaryImageTag)
+	it.poster = it.isEpisode ? seriesPoster || it.primary : it.primary || seriesPoster
+	// Nombre para una tarjeta suelta: "Temporada 4" sola no dice de qué serie es
+	it.label = it.type === 'Season' && it.seriesName ? [it.episode > 0 && `T${it.episode}`, it.seriesName].filter(Boolean).join(' · ') : it.name
 	// Imagen apaisada para tarjetas: el fotograma del episodio o el arte del título
 	it.landscape = it.isEpisode ? it.primary || it.thumb || it.backdrop : it.thumb || it.backdrop || it.primary
 	const seen = new Set()
 	it.people = (o.People || []).filter(p => !seen.has(p.Id) && seen.add(p.Id)).slice(0, 16).map(p => parseItem({ ...p, Type: 'Person' }))
 	return it
+}
+
+/** Desde qué episodio mostrar la fila: el próximo o, si se pidió una temporada (season), el primero sin ver de ella. */
+export function startOf(episodes, next, season) {
+	const there = episodes.filter(e => season != null && e.season === season)
+	const e = there.find(e => next && e.id === next.id) || there.find(e => !e.played) || there[0] || next
+	return Math.max(0, episodes.findIndex(i => e && i.id === e.id))
 }
 
 export const parseItems = list => (list || []).map(parseItem)
