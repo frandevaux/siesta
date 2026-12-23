@@ -25,11 +25,16 @@ class PrefsTests : FunSpec({
 		pickFeatured(all, listOf("a", "b", "c"), emptySet()).map { it.id } shouldBe listOf("d", "e", "f", "g", "h", "i")
 		pickFeatured(all.take(7), listOf("a", "b", "c", "d"), emptySet()).map { it.id } shouldBe listOf("e", "f", "g", "d", "c", "b")
 		pickFeatured(all.take(3) + title("z", false), emptyList(), setOf("b")).map { it.id } shouldBe listOf("a", "c")
+		pickFeatured(all, listOf("a"), setOf("b"), 20).map { it.id } shouldBe listOf("c", "d", "e", "f", "g", "h", "i", "j", "a")
+	}
+	test("alterna películas y series mientras haya de las dos") {
+		alternate(listOf(1, 2, 3, 4), listOf(10, 20)) shouldBe listOf(1, 10, 2, 20, 3, 4)
+		alternate(emptyList(), listOf(10)) shouldBe listOf(10)
 	}
 	test("con pocos títulos, el carrusel arranca cada vez con uno distinto") {
 		val all = ('a'..'f').map { parseItem(org.json.JSONObject("""{"Id":"$it","Name":"$it","Type":"Movie","BackdropImageTags":["t"]}""")) }
 		var seen = emptyList<String>()
 		List(6) { pickFeatured(all, seen, emptySet()).map { it.id }.also { seen = markSeen(seen, it) }.first() } shouldBe listOf("a", "b", "c", "d", "e", "f")
-		markSeen(List(60) { "x$it" }, listOf("a", "b")).size shouldBe 60
+		markSeen(List(300) { "x$it" }, listOf("a", "b")).size shouldBe 300
 	}
 })

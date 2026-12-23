@@ -32,6 +32,9 @@ class HomePage(host: MainActivity) : Page(host) {
 	private var before: Pair<Item, Long>? = null
 	private var rolling: Job? = null
 	private var rolledAt = 0L
+	private var extending: Job? = null
+	/** Ya está toda la biblioteca en el carrusel: desde acá da la vuelta. */
+	private var complete = false
 
 	init {
 		scope.launch {
@@ -64,7 +67,11 @@ class HomePage(host: MainActivity) : Page(host) {
 			try {
 				again = false
 				host.app.api.refreshHome(host.app.prefs.mixes)?.let(::show)
-				if (rolling?.isActive != true) feature(host.app.api.titles(featured.map { it.id }))
+				if (rolling?.isActive != true) {
+					val near = featured.subList((index - 2).coerceAtLeast(0), (index + 3).coerceAtMost(featured.size))
+					val now = host.app.api.titles(near.map { it.id }).associateBy { it.id }
+					feature(featured.map { now[it.id] ?: it })
+				}
 				shown?.let { host.app.scope.launch { TvHome.sync(host.app, it.upNext, it.recent) } }
 			} catch (e: CancellationException) {
 				throw e
@@ -95,7 +102,6 @@ class HomePage(host: MainActivity) : Page(host) {
 		rolling = scope.launch {
 			val api = host.app.api
 			val prefs = host.app.prefs
-			fun started() = shown?.upNext.orEmpty().flatMap { listOfNotNull(it.id, it.seriesId) }.toSet()
 			suspend fun pick() = pickFeatured(api.randomTitles(), prefs.seenFeatured, started())
 			try {
 				val next = prefs.nextFeatured
@@ -104,6 +110,7 @@ class HomePage(host: MainActivity) : Page(host) {
 				if (now.isEmpty()) return@launch
 				if (now[0].id == featured.getOrNull(index)?.id) now = now.drop(1) + now[0]
 				// Sin esto quedaría a la vista el mismo de antes, si está en las dos tandas
+				extending?.cancel()
 				featured = emptyList()
 				index = 0
 				feature(now)
@@ -114,7 +121,33 @@ class HomePage(host: MainActivity) : Page(host) {
 				// Lo guardado puede tener el avance viejo
 				feature(api.titles(ids))
 				pick().map { it.id }.takeIf { it.isNotEmpty() }?.let { api.saveTitles(it); prefs.planFeatured(it) }
+				complete = false
+				extend()
 			} catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Siesta", "No se pudo renovar el carrusel", e) }
+		}
+	}
+
+	private fun started() = shown?.upNext.orEmpty().flatMap { listOfNotNull(it.id, it.seriesId) }.toSet()
+
+	/** Suma títulos antes de llegar al último, así a la derecha siempre hay otro. Lo elegido para la próxima apertura se reserva. */
+	private fun extend() {
+		if (complete || extending?.isActive == true || index < featured.size - AHEAD) return
+		extending = scope.launch {
+			try {
+				val prefs = host.app.prefs
+				val skip = started() + featured.map { it.id }
+				// Vienen al azar: cerca del final de la biblioteca puede tocar una tanda toda repetida
+				repeat(4) { n ->
+					// Si ya no queda otra cosa, tampoco se reserva nada
+					val reserved = if (n < 3) prefs.nextFeatured else emptyList()
+					val more = pickFeatured(host.app.api.randomTitles(), prefs.seenFeatured, skip + reserved, 20)
+					if (more.isEmpty()) return@repeat
+					featured = featured + more
+					hero.setDots(featured.size, index)
+					return@launch
+				}
+				complete = true
+			} catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Siesta", "No se pudo alargar el carrusel", e) }
 		}
 	}
 
@@ -131,6 +164,7 @@ class HomePage(host: MainActivity) : Page(host) {
 		if (featured.isEmpty()) return
 		index = (index + delta).mod(featured.size)
 		val item = featured[index]
+		if (delta != 0) { host.app.prefs.shownFeatured(listOf(item.id)); if (rolling?.isActive != true) extend() }
 		hero.bind(item)
 		hero.setDots(featured.size, index)
 		if (atTop && !host.navFocused && !hero.hasFocus()) hero.focus()
@@ -158,6 +192,7 @@ class HomePage(host: MainActivity) : Page(host) {
 }
 
 private const val AUTO_MS = 10_000L
+private const val AHEAD = 5
 
 class DetailPage(host: MainActivity, private var item: Item) : Page(host) {
 	private val hero = Hero(host).also(::addView)

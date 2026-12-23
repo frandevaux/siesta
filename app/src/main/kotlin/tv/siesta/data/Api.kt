@@ -185,11 +185,16 @@ class Api(private val session: Session, private val cache: File) {
 	}
 
 	/** Al azar, para el carrusel: lo que falta ver y, si no alcanza, también lo visto. */
-	suspend fun randomTitles(): List<Item> {
-		suspend fun ask(played: Boolean?) = items("/Items", "userId" to session.userId, "includeItemTypes" to "Movie,Series", "recursive" to true,
+	suspend fun randomTitles(): List<Item> = coroutineScope {
+		suspend fun ask(type: String, played: Boolean?) = items("/Items", "userId" to session.userId, "includeItemTypes" to type, "recursive" to true,
 			"sortBy" to "Random", "imageTypes" to "Backdrop", "isPlayed" to played, "limit" to 60, "fields" to "Overview,Genres", *cardParams)
-		val fresh = ask(false)
-		return if (fresh.size >= FEATURED) fresh else (fresh + ask(null)).distinctBy { it.id }
+		suspend fun both(played: Boolean?): List<Item> {
+			val movies = async { ask("Movie", played) }
+			val series = async { ask("Series", played) }
+			return alternate(movies.await(), series.await())
+		}
+		val fresh = both(false)
+		if (fresh.size >= FEATURED) fresh else (fresh + both(null)).distinctBy { it.id }
 	}
 
 	/** Los pedidos, en ese orden y con sus datos al día; los borrados no vuelven. */
