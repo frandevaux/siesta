@@ -1,6 +1,7 @@
 import * as api from './api.js'
 import { el, focus, focused, hasFocus, pill, step } from './dom.js'
 import { session } from './prefs.js'
+import { t } from './texts.js'
 
 const SERVER = 'server', CODE = 'code', PASSWORD = 'password'
 
@@ -14,8 +15,8 @@ export class Login {
 		this.title = el('login-title', this.el)
 		this.help = el('login-help', this.el)
 		this.address = this.input('url', '192.168.1.10:8096', () => this.connect())
-		this.name = this.input('text', 'Usuario', () => this.password.focus())
-		this.password = this.input('password', 'Contraseña', () => this.enter())
+		this.name = this.input('text', t('username'), () => this.password.focus())
+		this.password = this.input('password', t('password'), () => this.enter())
 		this.password.parentNode.classList.add('second')
 		this.code = el('login-code', this.el)
 		this.buttons = el('login-buttons', this.el)
@@ -52,7 +53,7 @@ export class Login {
 	}
 
 	askServer(error) {
-		this.show(SERVER, 'Tu servidor Jellyfin', error || 'Escribí la dirección como aparece en el navegador.', [['Conectar', () => this.connect()]])
+		this.show(SERVER, t('your_server'), error || t('server_help'), [[t('connect'), () => this.connect()]])
 		if (!error) this.address.value = session.server.replace(/^http:\/\//, '')
 	}
 
@@ -61,14 +62,14 @@ export class Login {
 		if (!typed) return
 		const server = /^https?:\/\//i.test(typed) ? typed : `http://${typed}`
 		const turn = ++this.turn
-		this.help.textContent = 'Conectando…'
+		this.help.textContent = t('connecting')
 		try {
 			const info = await api.publicInfo(server)
 			if (turn !== this.turn) return
-			if (!info.Id) throw new Error('no es Jellyfin')
+			if (!info.Id) throw new Error()
 			session.server = server
 			this.quickConnect()
-		} catch (e) { if (turn === this.turn) this.askServer(`No encontré un servidor Jellyfin en ${typed}.`) }
+		} catch (e) { if (turn === this.turn) this.askServer(t('no_server', typed)) }
 	}
 
 	accept(r) {
@@ -78,9 +79,9 @@ export class Login {
 
 	askPassword(notice) {
 		// Sin Quick Connect, volver al código no lleva a ningún lado: se ofrece cambiar de servidor
-		this.show(PASSWORD, 'Iniciar sesión', notice || 'Con tu usuario y contraseña de Jellyfin.', [
-			['Entrar', () => this.enter()],
-			this.noQuickConnect ? ['Cambiar servidor', () => this.askServer()] : ['Usar Quick Connect', () => this.quickConnect()],
+		this.show(PASSWORD, t('sign_in'), notice || t('sign_in_help'), [
+			[t('enter'), () => this.enter()],
+			this.noQuickConnect ? [t('change_server'), () => this.askServer()] : [t('use_quick_connect'), () => this.quickConnect()],
 		])
 	}
 
@@ -90,22 +91,22 @@ export class Login {
 		if (this.entering) return
 		this.entering = true
 		const turn = ++this.turn
-		this.help.textContent = 'Entrando…'
+		this.help.textContent = t('entering')
 		try {
 			const r = await api.passwordLogin(name, this.password.value)
 			if (turn === this.turn) this.accept(r)
 		} catch (e) {
 			if (turn !== this.turn) return
-			this.help.textContent = e.code === 401 ? 'Usuario o contraseña incorrectos.' : `No se pudo entrar: ${e.message}`
+			this.help.textContent = e.code === 401 ? t('wrong_password') : t('sign_in_failed', e.message)
 			this.password.value = ''
 			focus(this.password.parentNode)
 		} finally { this.entering = false }
 	}
 
 	async quickConnect() {
-		const help = 'En otro dispositivo con la sesión iniciada, abrí Usuario → Quick Connect e ingresá este código.'
+		const help = t('quick_connect_help')
 		this.noQuickConnect = false
-		const turn = this.show(CODE, 'Quick Connect', help, [['Usar contraseña', () => this.askPassword()], ['Cambiar servidor', () => this.askServer()]])
+		const turn = this.show(CODE, 'Quick Connect', help, [[t('use_password'), () => this.askPassword()], [t('change_server'), () => this.askServer()]])
 		const wait = ms => new Promise(r => setTimeout(r, ms))
 		this.code.textContent = '······'
 		while (turn === this.turn) {
@@ -130,9 +131,9 @@ export class Login {
 				if (turn !== this.turn) return
 				if (!started && e.code === 401) {
 					this.noQuickConnect = true
-					return this.askPassword('Este servidor no tiene Quick Connect activado. Entrá con tu usuario y contraseña.')
+					return this.askPassword(t('quick_connect_off'))
 				}
-				this.help.textContent = `Quick Connect no respondió (${e.message}). Reintentando…`
+				this.help.textContent = t('quick_connect_retry', e.message)
 				await wait(3000)
 			}
 		}

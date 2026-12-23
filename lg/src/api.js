@@ -1,16 +1,17 @@
 import { inOrder, parseItem, parseItems, TICKS_PER_MS } from './models.js'
 import { mixes, session } from './prefs.js'
+import { t } from './texts.js'
 
 export class HttpError extends Error {
-	constructor(code) { super(`el servidor respondió ${code}`); this.code = code }
+	constructor(code) { super(t('server_answered', code)); this.code = code }
 }
 
 export const SORTS = [
-	{ key: 'SortName', label: 'Nombre', order: 'Ascending' },
-	{ key: 'DateCreated,SortName', label: 'Agregado' },
-	{ key: 'PremiereDate,SortName', label: 'Estreno' },
-	{ key: 'CommunityRating,SortName', label: 'Puntaje' },
-	{ key: 'Random', label: 'Al azar' },
+	{ key: 'SortName', text: 'sort_name', order: 'Ascending' },
+	{ key: 'DateCreated,SortName', text: 'sort_added' },
+	{ key: 'PremiereDate,SortName', text: 'sort_released' },
+	{ key: 'CommunityRating,SortName', text: 'sort_rating' },
+	{ key: 'Random', text: 'sort_random' },
 ]
 
 /** De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado. */
@@ -45,7 +46,7 @@ export async function request(method, address, { body, keepalive = false, timeou
 		const data = await r.arrayBuffer()
 		return new Response(data, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } })
 	} catch (e) {
-		if (e.name === 'AbortError') throw new Error('el servidor no respondió a tiempo')
+		if (e.name === 'AbortError') throw new Error(t('server_slow'))
 		throw e
 	} finally { clearTimeout(timer) }
 }
@@ -57,7 +58,7 @@ const post = async (path, query, body) => {
 }
 /** Si la sesión se cerró con una carga por la mitad, los pedidos que faltan no salen. */
 const user = () => {
-	if (!session.loggedIn) throw new Error('la sesión está cerrada')
+	if (!session.loggedIn) throw new Error(t('signed_out'))
 	return { userId: session.userId }
 }
 const items = async (path, query) => parseItems((await get(path, { ...user(), ...query })).Items)
@@ -105,11 +106,11 @@ export function parseHome(o) {
 	const upNext = resume.concat(parseItems(o.next).filter(i => !started.has(i.seriesId)))
 	const latest = o.latest.map(l => ({ name: l.name, items: parseItems(l.items) }))
 	const rows = filled([
-		row('Seguir viendo', 'landscape', upNext),
-		{ ...row('Para dejar de fondo', 'landscape', parseItems(o.mix)), mix: true },
-		...latest.map(l => row(`Novedades en ${l.name}`, 'poster', l.items)),
-		row('Favoritos', 'poster', parseItems(o.fav)),
-		row('Colecciones', 'poster', parseItems(o.sets)),
+		row(t('continue_watching'), 'landscape', upNext),
+		{ ...row(t('background_row'), 'landscape', parseItems(o.mix)), mix: true },
+		...latest.map(l => row(t('latest_in', l.name), 'poster', l.items)),
+		row(t('favorites'), 'poster', parseItems(o.fav)),
+		row(t('collections'), 'poster', parseItems(o.sets)),
 	])
 	return { upNext, rows }
 }
@@ -170,8 +171,8 @@ export async function search(text) {
 	])
 	const of = type => found.filter(i => i.type === type)
 	return filled([
-		row('Películas', 'poster', of('Movie')), row('Series', 'poster', of('Series')), row('Colecciones', 'poster', of('BoxSet')),
-		row('Episodios', 'landscape', of('Episode')), row('Personas', 'person', people.filter(p => p.primary)),
+		row(t('movies'), 'poster', of('Movie')), row(t('shows'), 'poster', of('Series')), row(t('collections'), 'poster', of('BoxSet')),
+		row(t('episodes'), 'landscape', of('Episode')), row(t('people'), 'person', people.filter(p => p.primary)),
 	])
 }
 

@@ -109,7 +109,7 @@ body { font: 500 28px/1.25 Inter, sans-serif; color: #f5f5f7; user-select: none;
 .poster .text { text-align: center; opacity: 0 } .poster.on .text { opacity: 1; transform: translateY(14px) }
 .person { width: 208px } .person .pic { height: 208px; border-radius: 104px } .person .text { text-align: center } .person.on .text { transform: translateY(8px) }
 /* Como las pestañas del menú; toda la casilla responde al puntero */
-.season { width: 236px; height: 72px; display: flex; align-items: center; justify-content: center }
+.season { height: 72px; display: flex; align-items: center; justify-content: center }
 .season .label { position: relative; flex-shrink: 0; height: 60px; line-height: 60px; padding: 0 30px; border-radius: 30px; font-size: 28px; font-weight: 600; white-space: nowrap; color: rgba(245, 245, 247, .7); text-shadow: 0 1px 8px rgba(0, 0, 0, .6); transition: transform .2s ease-out }
 .season.active .label { color: #fff }
 .season.active:not(.on) .label::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 28px; height: 5px; margin-left: -14px; border-radius: 2.5px; background: #fff }

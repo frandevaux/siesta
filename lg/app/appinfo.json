@@ -5,7 +5,7 @@
 	"type": "web",
 	"main": "index.html",
 	"title": "Siesta",
-	"appDescription": "Cliente liviano para Jellyfin",
+	"appDescription": "Lightweight client for Jellyfin",
 	"icon": "icon.png",
 	"largeIcon": "icon-large.png",
 	"splashBackground": "splash.png",
