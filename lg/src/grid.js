@@ -2,6 +2,7 @@ import * as api from './api.js'
 import { appear, el, focus, focused, glaze, hasFocus, move, pill, step, still, toast } from './dom.js'
 import { sameItems } from './models.js'
 import { card, SIDE, SPECS } from './rows.js'
+import { t } from './texts.js'
 
 const COLUMNS = 6
 const STEP_X = SPECS.poster.w + SPECS.poster.gap
@@ -39,7 +40,7 @@ export class GridPage {
 		try {
 			const next = await api.library(this.type, this.sort, this.genre, this.unplayed)
 			if (this.dead || turn !== this.turn) return
-			this.empty.textContent = next.length ? '' : this.genre || this.unplayed ? 'No hay nada con esos filtros' : 'Todavía no hay nada acá'
+			this.empty.textContent = next.length ? '' : this.genre || this.unplayed ? t('nothing_matches') : t('nothing_yet')
 			if (sameItems(next, this.items)) return
 			const first = !this.items.length
 			const had = hasFocus(this.list)
@@ -51,7 +52,7 @@ export class GridPage {
 			if (first) appear(this.list)
 			if (this.current) this.host.backdrop.show(this.art(), true)
 			if (this.current && !this.host.covered && (had || !focused())) this.focusContent()
-		} catch (e) { if (!this.dead && turn === this.turn) toast('No se pudo cargar la biblioteca') }
+		} catch (e) { if (!this.dead && turn === this.turn) toast(t('library_failed')) }
 	}
 
 	art() { const i = this.items.find(x => x.backdrop); return i ? i.backdrop : null }
@@ -61,13 +62,13 @@ export class GridPage {
 		const at = [...filters.children].indexOf(focused())
 		filters.textContent = ''
 		const add = (text, action) => { filters.appendChild(pill(text, action)).classList.add('small') }
-		add(`Orden: ${this.sort.label}`, () => host.choose('Ordenar por', api.SORTS.map(s => ({
-			label: s.label, selected: s === this.sort, action: () => { this.sort = s; this.refilter() },
+		add(t('sort_button', t(this.sort.text)), () => host.choose(t('sort_by'), api.SORTS.map(s => ({
+			label: t(s.text), selected: s === this.sort, action: () => { this.sort = s; this.refilter() },
 		}))))
-		add(this.genre || 'Género', () => host.choose('Género', [null, ...this.genres].map(g => ({
-			label: g || 'Todos', selected: g === this.genre, action: () => { this.genre = g; this.refilter() },
+		add(this.genre || t('genre'), () => host.choose(t('genre'), [null, ...this.genres].map(g => ({
+			label: g || t('all_genres'), selected: g === this.genre, action: () => { this.genre = g; this.refilter() },
 		}))))
-		add(this.unplayed ? '✓  Sin ver' : 'Sin ver', () => { this.unplayed = !this.unplayed; this.refilter() })
+		add(`${this.unplayed ? '✓  ' : ''}${t('unwatched')}`, () => { this.unplayed = !this.unplayed; this.refilter() })
 		if (at >= 0) focus(filters.children[at])
 		glaze(filters, this.y)
 	}

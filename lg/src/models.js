@@ -1,3 +1,5 @@
+import { decimal, t } from './texts.js'
+
 export const TICKS_PER_MS = 10000
 
 const ref = (itemId, type, tag) => (itemId && tag ? { itemId, type, tag } : null)
@@ -32,14 +34,14 @@ export function parseItem(o) {
 		favorite: !!user.IsFavorite,
 		badges: badges(source ? source.MediaStreams || [] : []),
 		trickplay: parseTrickplay(o.Trickplay),
-		chapters: (o.Chapters || []).map((c, i) => ({ name: c.Name || `Capítulo ${i + 1}`, startMs: (c.StartPositionTicks || 0) / TICKS_PER_MS })),
+		chapters: (o.Chapters || []).map((c, i) => ({ name: c.Name || t('chapter_n', i + 1), startMs: (c.StartPositionTicks || 0) / TICKS_PER_MS })),
 	}
 	it.isEpisode = it.type === 'Episode'
-	it.episodeCode = it.season != null && it.episode != null ? `T${it.season} E${it.episode}` : null
+	it.episodeCode = it.season != null && it.episode != null ? t('episode_code', it.season, it.episode) : null
 	const seriesPoster = ref(it.seriesId, 'Primary', o.SeriesPrimaryImageTag)
 	it.poster = it.isEpisode ? seriesPoster || it.primary : it.primary || seriesPoster
 	// Nombre para una tarjeta suelta: "Temporada 4" sola no dice de qué serie es
-	it.label = it.type === 'Season' && it.seriesName ? [it.episode > 0 && `T${it.episode}`, it.seriesName].filter(Boolean).join(' · ') : it.name
+	it.label = it.type === 'Season' && it.seriesName ? [it.episode > 0 && t('season_code', it.episode), it.seriesName].filter(Boolean).join(' · ') : it.name
 	// Imagen apaisada para tarjetas: el fotograma del episodio o el arte del título
 	it.landscape = it.isEpisode ? it.primary || it.thumb || it.backdrop : it.thumb || it.backdrop || it.primary
 	const seen = new Set()
@@ -84,7 +86,8 @@ function parseTrickplay(sources) {
 
 export function runtime(ms) {
 	const min = Math.max(1, Math.floor(ms / 60000))
-	return min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`
+	const h = Math.floor(min / 60)
+	return !h ? t('minutes', min) : min % 60 ? t('hours_minutes', h, min % 60) : t('hours', h)
 }
 
 export function clock(ms) {
@@ -152,4 +155,4 @@ export function topShade(data) {
 export const inOrder = (list, ids) => list.slice().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id))
 
 /** Corrección de subtítulos para mostrar: "+0,5 s". */
-export const shiftLabel = ms => (ms ? `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(1).replace('.', ',')} s` : 'sin corrección')
+export const shiftLabel = ms => (ms ? `${ms > 0 ? '+' : '−'}${t('seconds', decimal((Math.abs(ms) / 1000).toFixed(1)))}` : t('sync_none'))

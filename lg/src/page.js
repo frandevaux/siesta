@@ -2,6 +2,7 @@ import { image } from './api.js'
 import { appear, el, focus, focused, glaze, hasFocus, move, step, still } from './dom.js'
 import { runtime } from './models.js'
 import { RowView } from './rows.js'
+import { decimal, t } from './texts.js'
 
 const GAP = 36
 
@@ -11,7 +12,7 @@ function tomato(fresh) {
 	const svg = document.createElementNS(NS, 'svg')
 	svg.setAttribute('viewBox', '0 0 100 100')
 	svg.setAttribute('class', 'tomato')
-	svg.setAttribute('aria-label', 'Crítica')
+	svg.setAttribute('aria-label', t('critics_label'))
 	const draw = (name, attributes) => { const e = svg.appendChild(document.createElementNS(NS, name)); for (const k in attributes) e.setAttribute(k, attributes[k]) }
 	draw('ellipse', { cx: 50, cy: 56, rx: 48, ry: 42, fill: fresh ? '#fa3c2d' : '#8fa53a' })
 	const leaf = Array.from({ length: 10 }, (_, i) => {
@@ -88,13 +89,13 @@ export class Hero {
 		}
 		this.episode.textContent = it.isEpisode ? [it.episodeCode, it.name].filter(Boolean).join(' · ') : ''
 		const facts = [
-			it.type === 'Series' && 'Serie',
+			it.type === 'Series' && t('show'),
 			it.genres.slice(0, 2).join(', '),
 			it.year,
 			it.runtimeMs > 0 && it.type !== 'Series' && it.type !== 'BoxSet' && runtime(it.runtimeMs),
 			it.rating,
-			it.score > 0 && `★ ${it.score.toFixed(1).replace('.', ',')}`,
-			it.critics != null && [tomato(it.critics >= 60), ` ${it.critics} %`],
+			it.score > 0 && `★ ${decimal(it.score.toFixed(1))}`,
+			it.critics != null && [tomato(it.critics >= 60), ` ${t('critics', it.critics)}`],
 			...it.badges,
 		].filter(Boolean)
 		this.meta.textContent = ''

@@ -8,11 +8,13 @@ import { DetailPage, HomePage, SearchPage } from './pages.js'
 import { Player } from './player.js'
 import { addMix, session } from './prefs.js'
 import { SettingsPage } from './settings.js'
+import { language, t } from './texts.js'
 import { detect, leaveApp, tv } from './tv.js'
 
-const TABS = ['Inicio', 'Películas', 'Series', 'Colecciones', 'Buscar', 'Ajustes']
+const TABS = ['tab_home', 'movies', 'shows', 'collections', 'tab_search', 'tab_settings']
 const TYPES = [null, 'Movie', 'Series', 'BoxSet']
 
+document.documentElement.lang = language
 const root = document.getElementById('root')
 
 /** Pestañas en píldora. Al pasar por una se abre, sin tener que apretar OK. */
@@ -21,9 +23,9 @@ class Nav {
 		this.el = el('nav')
 		this.selected = 0
 		TABS.forEach((name, i) => {
-			const t = el('tab f', this.el, name)
-			t.onpick = () => { this.select(i); this.flush(); host.top.focusContent() }
-			t.onpoint = () => focus(t) // señalar no abre: hay que hacer clic
+			const tab = el('tab f', this.el, t(name))
+			tab.onpick = () => { this.select(i); this.flush(); host.top.focusContent() }
+			tab.onpoint = () => focus(tab) // señalar no abre: hay que hacer clic
 		})
 		this.paint()
 	}
@@ -124,7 +126,7 @@ const host = {
 			else if (item.type === 'BoxSet' || item.type === 'Season') queue = await api.playable(item.id)
 			else queue = [item]
 			if (shuffle) queue = reshuffle(queue)
-			if (!queue.length) return toast('No hay nada para reproducir')
+			if (!queue.length) return toast(t('nothing_to_play'))
 			if (this.player || this.login || document.hidden) return
 			this.before = focused()
 			root.classList.add('playing')
@@ -134,7 +136,7 @@ const host = {
 				close: () => this.closePlayer(), changed: () => this.changed(),
 			})
 			if (shuffle) { addMix(item.id); this.changed() }
-		} catch (e) { toast(`No se pudo reproducir: ${e.message}`) } finally { this.starting = false }
+		} catch (e) { toast(t('play_failed_why', e.message)) } finally { this.starting = false }
 	},
 	closePlayer() {
 		const p = this.player

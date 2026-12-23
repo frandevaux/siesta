@@ -206,8 +206,8 @@ async function languageSuite() {
 	check('Ajustes: la primera fila son los subtítulos', await t.on() === 'Subtítulos al empezarApagados' && !(await page.textContent('.settings')).includes('Idioma del audio'), await t.on())
 	await key('Enter')
 	const options = await page.evaluate(() => [...document.querySelectorAll('.option')].map(e => e.textContent).join())
-	check('sus opciones', options === 'Apagados,Español latino,Español,Inglés,Portugués,Francés,Italiano', options)
-	await key('ArrowDown'); await key('Enter')
+	check('sus opciones', options === 'Apagados,Inglés,Español latino,Español,Portugués,Francés,Italiano,Alemán,Japonés,Coreano', options)
+	await key('ArrowDown', 2); await key('Enter')
 	check('se guarda es-419 y se ve en la fila', await t.on() === 'Subtítulos al empezarEspañol latino' && await page.evaluate(() => localStorage.getItem('subtitleLanguage')) === '"es-419"', await t.on())
 	await shot('7-idioma')
 }

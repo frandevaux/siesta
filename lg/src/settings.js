@@ -2,9 +2,10 @@ import { signOut } from './api.js'
 import { appear, el, focus, focused } from './dom.js'
 import { LATIN } from './languages.js'
 import { prefs, session } from './prefs.js'
+import { t } from './texts.js'
 
-export const QUALITIES = [['Máxima', 200], ['40 Mbps', 40], ['20 Mbps', 20], ['10 Mbps', 10], ['6 Mbps', 6], ['3 Mbps', 3]]
-const seconds = list => list.map(s => [`${s} s`, s])
+export const qualities = () => [[t('quality_max'), 200], ['40 Mbps', 40], ['20 Mbps', 20], ['10 Mbps', 10], ['6 Mbps', 6], ['3 Mbps', 3]]
+const seconds = list => list.map(s => [t('seconds', s), s])
 
 export class SettingsPage {
 	constructor(host) {
@@ -19,20 +20,21 @@ export class SettingsPage {
 		const at = this.rows ? this.rows.indexOf(focused()) : -1
 		this.list.textContent = ''
 		this.rows = []
-		this.section('Reproducción')
-		this.pick('Subtítulos al empezar', 'subtitleLanguage', [['Apagados', ''], ['Español latino', LATIN], ['Español', 'es'], ['Inglés', 'en'], ['Portugués', 'pt'], ['Francés', 'fr'], ['Italiano', 'it']])
-		this.pick('Tamaño de los subtítulos', 'subtitleSize', [['Chico', .8], ['Normal', 1], ['Grande', 1.25], ['Muy grande', 1.5]])
-		this.pick('Intros y resúmenes', 'intros', [['Preguntar', 'ask'], ['Saltar solo', 'auto'], ['No hacer nada', 'off']])
-		this.pick('Adelantar', 'forward', seconds([10, 15, 30, 60]))
-		this.pick('Retroceder', 'back', seconds([5, 10, 15, 30]))
-		this.pick('Calidad máxima', 'maxMbps', QUALITIES)
-		this.section('Cuenta')
-		this.row('Servidor', session.server.replace(/^https?:\/\//, ''))
-		this.row('Cerrar sesión', '', () => this.host.choose('¿Cerrar sesión en esta tele?', [
-			{ label: 'Cancelar', selected: true },
-			{ label: 'Cerrar sesión', action: async () => { await signOut(); this.host.sessionExpired() } },
+		this.section(t('section_playback'))
+		this.pick(t('start_subtitles'), 'subtitleLanguage', [[t('subtitles_off'), ''], [t('english'), 'en'], [t('latin_spanish'), LATIN], [t('spanish'), 'es'], [t('portuguese'), 'pt'],
+			[t('french'), 'fr'], [t('italian'), 'it'], [t('german'), 'de'], [t('japanese'), 'ja'], [t('korean'), 'ko']])
+		this.pick(t('subtitle_size'), 'subtitleSize', [[t('size_small'), .8], [t('size_normal'), 1], [t('size_large'), 1.25], [t('size_huge'), 1.5]])
+		this.pick(t('intros'), 'intros', [[t('intros_ask'), 'ask'], [t('intros_auto'), 'auto'], [t('intros_off'), 'off']])
+		this.pick(t('skip_forward'), 'forward', seconds([10, 15, 30, 60]))
+		this.pick(t('skip_back'), 'back', seconds([5, 10, 15, 30]))
+		this.pick(t('max_quality'), 'maxMbps', qualities())
+		this.section(t('account'))
+		this.row(t('server'), session.server.replace(/^https?:\/\//, ''))
+		this.row(t('sign_out'), '', () => this.host.choose(t('sign_out_ask'), [
+			{ label: t('cancel'), selected: true },
+			{ label: t('sign_out'), action: async () => { await signOut(); this.host.sessionExpired() } },
 		]))
-		this.row('Versión', VERSION)
+		this.row(t('version'), VERSION)
 		if (at >= 0) focus(this.rows[at])
 	}
 

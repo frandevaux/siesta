@@ -6,7 +6,7 @@ const login = await (await fetch(`${SERVER}/Users/AuthenticateByName`, {
 	method: 'POST', body: JSON.stringify({ Username: 'demo', Pw: '' }),
 	headers: { 'Content-Type': 'application/json', Authorization: 'MediaBrowser Client="Siesta", Device="Capturas", DeviceId="siesta-capturas", Version="1"' },
 })).json()
-const { page, key, until, check, fail, end } = await start('capturas', { server: SERVER, token: login.AccessToken, user: login.User.Id })
+const { page, key, until, check, fail, end } = await start('capturas', { server: SERVER, token: login.AccessToken, user: login.User.Id }, 'en-US')
 const shot = async name => {
 	await until(() => [...document.querySelectorAll('.page')].filter(p => p.style.display !== 'none').every(p => [...p.querySelectorAll('.pic img')].every(i => i.complete)))
 	// Que el fondo sea el de esta pantalla y haya terminado de aparecer

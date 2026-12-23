@@ -4,6 +4,7 @@ import { moreFeatured, openBatch, prepareBatch, remember, spent } from './featur
 import { runtime, startOf } from './models.js'
 import { removeMix } from './prefs.js'
 import { Hero, Page } from './page.js'
+import { t } from './texts.js'
 
 const AUTO = 10000
 /** Con cuántos títulos por delante el carrusel pide más. */
@@ -96,7 +97,7 @@ export class HomePage extends Page {
 			if (this.dead) return
 			if (this.home && !this.rows.length) this.show(this.home)
 			if (e.code === 401) this.host.sessionExpired()
-			else toast('No se pudo conectar con el servidor')
+			else toast(t('no_connection'))
 		} finally {
 			this.busy = false
 			if (this.again && !this.dead) { this.again = false; this.refresh() }
@@ -171,9 +172,9 @@ export class HomePage extends Page {
 		if (!row.mix) return host.open(item)
 		const plain = (label, action) => ({ label, plain: true, action })
 		host.choose(item.name, [
-			plain('Mezclar', () => host.play(item, { shuffle: true })),
-			plain('Ver ficha', () => host.open(item)),
-			plain('Quitar de esta fila', () => { removeMix(item.id); host.changed() }),
+			plain(t('shuffle'), () => host.play(item, { shuffle: true })),
+			plain(t('view_details'), () => host.open(item)),
+			plain(t('remove_from_row'), () => { removeMix(item.id); host.changed() }),
 		])
 	}
 }
@@ -220,22 +221,22 @@ export class DetailPage extends Page {
 			const many = seasons.length > 1
 			this.setRows([
 				{ title: '', style: 'season', items: many ? seasons : [], start: Math.max(0, seasons.findIndex(s => s.season === (episodes[start] || {}).season)) },
-				{ title: many ? '' : 'Episodios', style: 'episode', items: episodes, start },
-				{ title: type === 'Person' ? 'En tu biblioteca' : 'En esta colección', style: 'poster', items: contents },
-				{ title: 'Reparto y equipo', style: 'person', items: full.people },
-				{ title: 'Similares', style: 'poster', items: similar },
+				{ title: many ? '' : t('episodes'), style: 'episode', items: episodes, start },
+				{ title: type === 'Person' ? t('in_library') : t('in_collection'), style: 'poster', items: contents },
+				{ title: t('cast'), style: 'person', items: full.people },
+				{ title: t('similar'), style: 'poster', items: similar },
 			].filter(r => r.items.length))
 			const row = this.row('episode')
 			if (row) this.markSeason(row.selected)
 		} catch (e) {
-			if (!this.dead && turn === this.turn) toast(`No se pudo cargar: ${e.message}`)
+			if (!this.dead && turn === this.turn) toast(t('load_failed', e.message))
 		}
 	}
 
 	seasons() {
 		const seen = new Set()
 		return this.episodes.filter(e => !seen.has(e.season) && seen.add(e.season))
-			.map(e => ({ id: `s${e.season}`, season: e.season, name: e.season === 0 ? 'Especiales' : `Temporada ${e.season ?? '?'}` }))
+			.map(e => ({ id: `s${e.season}`, season: e.season, name: e.season === 0 ? t('specials') : t('season_n', e.season ?? '?') }))
 	}
 
 	markSeason(i) {
@@ -284,25 +285,25 @@ export class DetailPage extends Page {
 		// Solo el principal lleva texto
 		const add = (text, action) => pills.push(pill(text, action))
 		const icon = (...o) => pills.push(iconPill(...o))
-		if (type === 'Series') add(next ? `${next.positionMs > 0 ? 'Continuar' : 'Reproducir'} ${next.episodeCode || ''}`.trim() : 'Reproducir', () => host.play(this.next || item))
-		else if (type === 'BoxSet') add('Reproducir', () => host.play(item))
+		if (type === 'Series') add(next ? t(next.positionMs > 0 ? 'resume_episode' : 'play_episode', next.episodeCode || '').trim() : t('play'), () => host.play(this.next || item))
+		else if (type === 'BoxSet') add(t('play'), () => host.play(item))
 		else if (type !== 'Person') {
 			if (item.positionMs > 0) {
-				add(`Continuar · quedan ${runtime(item.runtimeMs - item.positionMs)}`, () => host.play(item))
-				icon('restart', 'Desde el principio', () => host.play(item, { fromStart: true }))
-			} else add('Reproducir', () => host.play(item))
+				add(t('resume_left', runtime(item.runtimeMs - item.positionMs)), () => host.play(item))
+				icon('restart', t('from_start'), () => host.play(item, { fromStart: true }))
+			} else add(t('play'), () => host.play(item))
 		}
 		// Una temporada dura en pantalla lo que tarda en llegar su serie
 		if (type === 'Season') return this.header.setButtons(pills)
-		if (type === 'Series' || type === 'BoxSet') icon('mix', 'Mezclar', () => host.play(item, { shuffle: true }))
-		if (type !== 'Person' && type !== 'BoxSet') icon('seen', item.played ? 'Visto' : 'Marcar visto', () => this.toggle(async () => {
+		if (type === 'Series' || type === 'BoxSet') icon('mix', t('shuffle'), () => host.play(item, { shuffle: true }))
+		if (type !== 'Person' && type !== 'BoxSet') icon('seen', item.played ? t('watched') : t('mark_watched'), () => this.toggle(async () => {
 			const on = !item.played
 			await api.setPlayed(item.id, on)
 			item.played = on
 			if (on) item.positionMs = 0
 		}), item.played)
-		if (item.isEpisode && item.seriesId) icon('series', 'Ver la serie', () => api.item(item.seriesId).then(s => { if (this.current) host.open(s) }, () => toast('No se pudo cargar la serie')))
-		icon('heart', item.favorite ? 'Quitar de favoritos' : 'Favorito', () => this.toggle(async () => {
+		if (item.isEpisode && item.seriesId) icon('series', t('go_to_show'), () => api.item(item.seriesId).then(s => { if (this.current) host.open(s) }, () => toast(t('show_failed'))))
+		icon('heart', item.favorite ? t('unfavorite') : t('favorite'), () => this.toggle(async () => {
 			await api.setFavorite(item.id, !item.favorite)
 			item.favorite = !item.favorite
 		}), item.favorite)
@@ -316,7 +317,7 @@ export class DetailPage extends Page {
 			await action()
 			if (!this.dead) this.buttons()
 			this.host.changed()
-		} catch (e) { toast('No se pudo guardar') } finally { this.saving = false }
+		} catch (e) { toast(t('save_failed')) } finally { this.saving = false }
 	}
 
 	onItem(row, item) {
@@ -339,7 +340,7 @@ export class SearchPage extends Page {
 		super(host, { el: box, height: 330, focus: () => focus(field), move: () => true })
 		this.input = input
 		this.message = message
-		input.placeholder = 'Películas, series, episodios o personas'
+		input.placeholder = t('search_hint')
 		input.oninput = () => this.search(input.value.trim())
 		field.onpick = () => { input.blur(); input.focus() }
 		input.onfocus = () => { focus(field); this.point(-1) }
@@ -357,9 +358,9 @@ export class SearchPage extends Page {
 			try {
 				const found = await api.search(text)
 				if (this.dead || turn !== this.turn) return
-				this.message.textContent = found.length ? '' : `Sin resultados para “${text}”`
+				this.message.textContent = found.length ? '' : t('no_results', text)
 				this.setRows(found)
-			} catch (e) { if (!this.dead && turn === this.turn) this.message.textContent = 'No se pudo buscar' }
+			} catch (e) { if (!this.dead && turn === this.turn) this.message.textContent = t('search_failed') }
 		}, 300)
 	}
 

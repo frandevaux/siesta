@@ -4,8 +4,9 @@ import { inLanguage, spokenLanguage } from './languages.js'
 import { clock, reshuffle, shiftLabel, TICKS_PER_MS } from './models.js'
 import { needsRemux, prefs, setNeedsRemux } from './prefs.js'
 import { buildProfile } from './profile.js'
-import { QUALITIES } from './settings.js'
+import { qualities } from './settings.js'
 import { parseAss, parseVtt } from './subtitles.js'
+import { decimal, t } from './texts.js'
 import { tv } from './tv.js'
 
 const STARTED = '', PROGRESS = '/Progress', STOPPED = '/Stopped'
@@ -15,7 +16,7 @@ const OPEN_TIMEOUT = 25000
 const AT_END = -1
 
 const toTrack = o => ({
-	index: o.Index, type: o.Type, language: o.Language || null, title: o.DisplayTitle || o.Language || `Pista ${o.Index}`,
+	index: o.Index, type: o.Type, language: o.Language || null, title: o.DisplayTitle || o.Language || t('track_n', o.Index),
 	external: !!o.IsExternal, delivery: o.DeliveryMethod, deliveryUrl: o.DeliveryUrl, codec: (o.Codec || '').toLowerCase(), forced: !!o.IsForced, main: !!o.IsDefault,
 })
 
@@ -26,9 +27,9 @@ async function resolve(id, startMs, audio, subtitle, mode, bitrate) {
 	const dts = tv.version >= 23 && !!(video.canPlayType('video/mp4; codecs="dts-"') || video.canPlayType('video/mp4; codecs="dts+"'))
 	const profile = buildProfile({ version: tv.version, dolbyVision: tv.dolbyVision, dts })
 	const info = await api.playbackInfo(id, { profile, startMs, audio, subtitle, mode, bitrate })
-	if (info.ErrorCode) throw new Error(`el servidor respondió ${info.ErrorCode}`)
+	if (info.ErrorCode) throw new Error(t('server_answered', info.ErrorCode))
 	const source = (info.MediaSources || [])[0]
-	if (!source) throw new Error('no hay archivo de video')
+	if (!source) throw new Error(t('no_video_file'))
 	const tracks = (source.MediaStreams || []).map(toTrack)
 	const s = {
 		itemId: id, sourceId: source.Id, session: info.PlaySessionId,
@@ -42,7 +43,7 @@ async function resolve(id, startMs, audio, subtitle, mode, bitrate) {
 	} else if (source.TranscodingUrl) {
 		s.method = source.SupportsDirectStream ? 'DirectStream' : 'Transcode'
 		s.url = api.absolute(source.TranscodingUrl)
-	} else throw new Error('formato no compatible')
+	} else throw new Error(t('unsupported'))
 	s.direct = s.method === 'DirectPlay'
 	return s
 }
@@ -248,13 +249,13 @@ export class Player {
 	failed(error) {
 		console.error('Error de reproducción', error && error.code, error && error.message)
 		if (this.mode < api.TRANSCODE) this.restart(this.mode + 1)
-		else this.fail('formato no compatible')
+		else this.fail(t('unsupported'))
 	}
 
 	fail(why) {
 		// De fondo, un archivo roto se saltea; si fallan varios seguidos el problema es otro
 		if (this.ambient && ++this.failures < 3) return this.playNext()
-		toast(`No se pudo reproducir${why ? `: ${why}` : ''}`)
+		toast(why ? t('play_failed_why', why) : t('play_failed'))
 		this.close()
 	}
 
@@ -311,15 +312,15 @@ export class Player {
 
 	async loadSubtitle() {
 		const s = this.stream
-		const t = s.subtitles.find(x => x.index === this.subtitleIndex)
+		const track = s.subtitles.find(x => x.index === this.subtitleIndex)
 		this.setCues([])
-		if (!t || t.delivery !== 'External' || !t.deliveryUrl) return
+		if (!track || track.delivery !== 'External' || !track.deliveryUrl) return
 		try {
-			const text = await (await api.request('GET', api.absolute(t.deliveryUrl), { timeout: 120000 })).text()
-			if (this.stream !== s || this.subtitleIndex !== t.index) return
+			const text = await (await api.request('GET', api.absolute(track.deliveryUrl), { timeout: 120000 })).text()
+			if (this.stream !== s || this.subtitleIndex !== track.index) return
 			this.setCues(/^\s*\[script info\]/i.test(text.replace(/^\uFEFF/, '')) ? parseAss(text) : parseVtt(text))
 			this.drawSubs()
-		} catch (e) { if (this.stream === s && !this.dead) toast('Ese subtítulo no está disponible') }
+		} catch (e) { if (this.stream === s && !this.dead) toast(t('subtitle_unavailable')) }
 	}
 
 	drawSubs() {
@@ -361,8 +362,8 @@ export class Player {
 			const auto = s && AUTO.includes(s.type)
 			if (auto && prefs.intros === 'auto') return this.seek(s.endMs)
 			this.segmentUntil = !s || (auto && prefs.intros === 'off') ? 0 : now + 8000
-			if (s) this.skip.textContent = s.type === 'Outro' ? (this.next ? 'Siguiente episodio' : 'Saltar créditos')
-				: { Recap: 'Saltar resumen', Commercial: 'Saltar publicidad', Preview: 'Saltar avance' }[s.type] || 'Saltar intro'
+			if (s) this.skip.textContent = s.type === 'Outro' ? (this.next ? t('next_episode') : t('skip_credits'))
+				: t({ Recap: 'skip_recap', Commercial: 'skip_ads', Preview: 'skip_preview' }[s.type] || 'skip_intro')
 		}
 		const show = !!this.segment && now < this.segmentUntil && !this.visible && !this.panel
 		if (show === this.skip.classList.contains('hidden')) {
@@ -381,7 +382,7 @@ export class Player {
 		if (left <= 0) return this.sleep()
 		if (left < 60000 && !this.warned) {
 			this.warned = true
-			toast('El temporizador termina en un minuto')
+			toast(t('sleep_soon'))
 		}
 		// El último tramo baja el volumen de a poco para no despertar a nadie con el corte
 		this.setVolume(Math.min(1, left / 20000))
@@ -400,14 +401,14 @@ export class Player {
 	}
 
 	pickSleep() {
-		this.openPanel('Temporizador', [[0, 'No'], [AT_END, 'Al terminar este'], [30, '30 minutos'], [60, '60 minutos'], [90, '90 minutos']].map(([m, label]) => ({
+		this.openPanel(t('sleep_timer'), [[0, t('off')], [AT_END, t('sleep_at_end')], ...[30, 60, 90].map(m => [m, t('sleep_minutes', m)])].map(([m, label]) => ({
 			label, selected: m === this.sleepMinutes, action: () => {
 				this.sleepMinutes = m
 				this.sleepAt = m > 0 ? performance.now() + m * 60000 : m
 				this.warned = false
 				this.setVolume(1)
 				this.updateButtons()
-				if (m) toast('Se va a frenar el video. La tele queda encendida.')
+				if (m) toast(t('sleep_tv_on'))
 			},
 		})))
 	}
@@ -544,16 +545,16 @@ export class Player {
 		const had = hasFocus(this.buttons)
 		this.buttons.textContent = ''
 		const add = (text, action) => { this.buttons.appendChild(pill(text, action)).classList.add('small') }
-		if (s && s.subtitles.length) add('Subtítulos', () => this.pickSubtitle())
-		if (s && s.audio.length > 1) add('Audio', () => this.pickAudio())
-		if (this.item && this.item.chapters.length > 1) add('Capítulos', () => this.pickChapter())
-		if (this.ambient || this.sleepMinutes) add(this.sleepMinutes ? '✓  Temporizador' : 'Temporizador', () => this.pickSleep())
-		if (this.ambient) add('Siguiente', () => this.playNext())
-		else if (this.next) add(this.next.isEpisode ? 'Siguiente episodio' : 'Siguiente', () => this.playNext())
+		if (s && s.subtitles.length) add(t('subtitles'), () => this.pickSubtitle())
+		if (s && s.audio.length > 1) add(t('audio'), () => this.pickAudio())
+		if (this.item && this.item.chapters.length > 1) add(t('chapters'), () => this.pickChapter())
+		if (this.ambient || this.sleepMinutes) add(`${this.sleepMinutes ? '✓  ' : ''}${t('sleep_timer')}`, () => this.pickSleep())
+		if (this.ambient) add(t('next'), () => this.playNext())
+		else if (this.next) add(this.next.isEpisode ? t('next_episode') : t('next'), () => this.playNext())
 		const more = this.buttons.appendChild(pill('', () => this.more()))
 		more.classList.add('small', 'more')
 		more.setAttribute('role', 'button')
-		more.setAttribute('aria-label', 'Más opciones')
+		more.setAttribute('aria-label', t('more_options'))
 		if (had) focus(this.line)
 	}
 
@@ -574,7 +575,7 @@ export class Player {
 	}
 
 	pickSubtitle() {
-		this.openPanel('Subtítulos', [{ label: 'No', selected: this.subtitleIndex < 0, action: () => this.setSubtitle(null) },
+		this.openPanel(t('subtitles'), [{ label: t('off'), selected: this.subtitleIndex < 0, action: () => this.setSubtitle(null) },
 			...this.stream.subtitles.map(t => ({ label: t.title, selected: t.index === this.subtitleIndex, action: () => this.setSubtitle(t) }))])
 	}
 
@@ -591,7 +592,7 @@ export class Player {
 
 	pickAudio() {
 		const now = this.audioIndex ?? this.stream.defaultAudio
-		this.openPanel('Audio', this.stream.audio.map(t => ({ label: t.title, selected: t.index === now, action: () => {
+		this.openPanel(t('audio'), this.stream.audio.map(t => ({ label: t.title, selected: t.index === now, action: () => {
 			this.audioIndex = t.index
 			this.audioLanguage = spokenLanguage(t.language, t.title)
 			if (t.index === now) return
@@ -604,24 +605,24 @@ export class Player {
 		const all = this.item.chapters
 		const at = this.position
 		const now = all.filter(c => c.startMs <= at).length - 1
-		this.openPanel('Capítulos', all.map((c, i) => ({ label: `${clock(c.startMs)}   ${c.name}`, selected: i === now, action: () => this.seek(c.startMs) })))
+		this.openPanel(t('chapters'), all.map((c, i) => ({ label: `${clock(c.startMs)}   ${c.name}`, selected: i === now, action: () => this.seek(c.startMs) })))
 	}
 
 	more() {
 		const plain = (label, action) => ({ label, plain: true, action })
-		this.openPanel('Más opciones', [
-			plain('Desde el principio', () => this.seek(0)),
-			plain('Temporizador', () => this.pickSleep()),
+		this.openPanel(t('more_options'), [
+			plain(t('from_start'), () => this.seek(0)),
+			plain(t('sleep_timer'), () => this.pickSleep()),
 			// Los que vienen incrustados en la imagen no se pueden correr
-			...(this.stream && this.stream.subtitles.some(t => t.index === this.subtitleIndex && t.delivery === 'External') ? [plain('Sincronizar subtítulos', () => this.syncSubtitles())] : []),
-			plain('Velocidad', () => this.openPanel('Velocidad', [.5, .75, 1, 1.25, 1.5, 2].map(v => ({
-				label: v === 1 ? 'Normal' : `${String(v).replace('.', ',')}×`, selected: v === this.speed,
+			...(this.stream && this.stream.subtitles.some(t => t.index === this.subtitleIndex && t.delivery === 'External') ? [plain(t('sync_subtitles'), () => this.syncSubtitles())] : []),
+			plain(t('speed'), () => this.openPanel(t('speed'), [.5, .75, 1, 1.25, 1.5, 2].map(v => ({
+				label: v === 1 ? t('speed_normal') : `${decimal(v)}×`, selected: v === this.speed,
 				action: () => { this.speed = v; if (this.video) this.video.playbackRate = v },
 			})))),
-			plain('Calidad', () => this.openPanel('Calidad', QUALITIES.map(([label, v]) => ({
+			plain(t('quality'), () => this.openPanel(t('quality'), qualities().map(([label, v]) => ({
 				label, selected: v === this.mbps, action: () => { if (v !== this.mbps) { this.mbps = v; this.restart(api.DIRECT) } },
 			})))),
-			plain('Imagen', () => this.openPanel('Imagen', [['Original', 'contain'], ['Llenar recortando', 'cover'], ['Estirar', 'fill']].map(([label, v]) => ({
+			plain(t('picture'), () => this.openPanel(t('picture'), [[t('zoom_original'), 'contain'], [t('zoom_crop'), 'cover'], [t('zoom_stretch'), 'fill']].map(([label, v]) => ({
 				label, selected: v === this.zoom, action: () => { this.zoom = v; if (this.video) this.video.style.objectFit = v },
 			})))),
 		])
@@ -634,8 +635,8 @@ export class Player {
 			this.drawSubs() // en pausa nadie más las redibuja
 			this.syncSubtitles(i)
 		} })
-		const steps = [['Mostrar 0,5 s antes', -500], ['Mostrar 0,5 s después', 500], ['Mostrar 0,1 s antes', -100], ['Mostrar 0,1 s después', 100]]
-		this.openPanel(`Subtítulos: ${shiftLabel(this.shift)}`, [...steps.map(([label, d], i) => to(label, this.shift + d, i)), to('Volver a cero', 0, 4)])
+		const steps = [[t('sync_earlier_half'), -500], [t('sync_later_half'), 500], [t('sync_earlier_tenth'), -100], [t('sync_later_tenth'), 100]]
+		this.openPanel(t('sync_title', shiftLabel(this.shift)), [...steps.map(([label, d], i) => to(label, this.shift + d, i)), to(t('sync_reset'), 0, 4)])
 	}
 
 	/** Mover el puntero muestra los controles; mover el foco con él lo hace el código general. */

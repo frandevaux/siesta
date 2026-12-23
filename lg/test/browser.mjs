@@ -3,11 +3,11 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 /** Abre la app en Chrome desde file://, como corre en la tele. */
-export async function start(name, session) {
+export async function start(name, session, locale = 'es-AR') {
 	const shots = process.argv[2] || 'dist/capturas'
 	mkdirSync(shots, { recursive: true })
 	const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] })
-	const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+	const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, locale })
 	const errors = new Set()
 	const expected = []
 	const clean = s => s.replace(/ApiKey=[^&]*/i, 'ApiKey=…').slice(0, 200)

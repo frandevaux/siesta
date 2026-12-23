@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { clock, inOrder, leastSeenFirst, markShown, parseItem, alternate, pickFeatured, recent, reshuffle, runtime, shiftLabel, startOf, topShade } from '../src/models.js'
 import { parseAss, parseVtt } from '../src/subtitles.js'
 import { buildProfile } from '../src/profile.js'
+import { setLanguage } from '../src/texts.js'
+
+setLanguage('es')
 
 test('mezcla sin perder ni repetir, y no arranca con el último', () => {
 	const all = ['a', 'b', 'c', 'd']

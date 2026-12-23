@@ -1,6 +1,7 @@
 import { image } from './api.js'
 import { el, focus, hasFocus, move, still } from './dom.js'
 import { progress, runtime, sameItems } from './models.js'
+import { language, t } from './texts.js'
 
 export const SIDE = 96
 const VIEW = 1920 - 2 * SIDE
@@ -12,7 +13,8 @@ export const SPECS = {
 	poster: { w: 254, h: 380, gap: 40, height: 440 },
 	person: { w: 208, h: 208, gap: 40, height: 296 },
 	// Texto suelto, centrado en su lugar: inset corre la fila para que el de la primera quede alineado con lo demás
-	season: { w: 236, h: 72, gap: 0, height: 72, inset: 32 },
+	// y el ancho depende de cuánto ocupa "Temporada 1" en cada idioma
+	season: { w: language === 'es' ? 236 : 184, h: 72, gap: 0, height: 72, inset: 32 },
 }
 const TITLE = 68
 
@@ -21,7 +23,7 @@ const initials = name => { const p = name.split(' ').filter(Boolean); return [p[
 export function card(item, style) {
 	const s = SPECS[style]
 	const e = el(`card ${style} f`)
-	if (style === 'season') { el('label', e, item.name); return e }
+	if (style === 'season') { e.style.width = `${s.w}px`; el('label', e, item.name); return e }
 	const pic = el('pic', e)
 	const ref = style === 'poster' ? item.poster : style === 'person' ? item.primary : item.landscape
 	el('empty', pic, style === 'person' ? initials(item.name) : style === 'poster' ? item.label : '')
@@ -41,7 +43,7 @@ export function card(item, style) {
 	if (style === 'landscape') {
 		line1 = item.seriesName || item.name
 		line2 = item.isEpisode ? [item.episodeCode, item.name].filter(Boolean).join(' · ')
-			: item.positionMs > 0 ? `Quedan ${runtime(item.runtimeMs - item.positionMs)}` : String(item.year || '')
+			: item.positionMs > 0 ? t('time_left', runtime(item.runtimeMs - item.positionMs)) : String(item.year || '')
 	} else if (style === 'episode') {
 		line1 = item.episode != null ? `${item.episode}. ${item.name}` : item.name
 		body = item.overview || ''
