@@ -1,98 +1,103 @@
-# Siesta para LG
+# Siesta for LG
 
-Cliente no oficial de [Jellyfin](https://jellyfin.org) para televisores LG con webOS. Es la versión web de [Siesta para Google TV](../README.md): mismo diseño, mismas pantallas y mismo comportamiento. Está hecha en JavaScript, sin framework, y pesa unos 250 KB.
+[Español](README.es.md)
 
-> **Experimental.** La 0.4.0 se usó en un televisor LG real; la 0.6.0 se probó solo en Chrome de escritorio; más abajo está lo que [falta comprobar](#qué-falta-probar).
+An unofficial [Jellyfin](https://jellyfin.org) client for LG TVs with webOS. It is the web version of [Siesta for Google TV](../README.md), with the same design, screens and behavior. It is written in JavaScript without a framework and weighs about 250 KB. The interface is in Spanish if the TV is in Spanish, and in English otherwise.
 
-![Inicio](docs/inicio.jpg)
+> **Experimental.** Version 0.4.0 was used on a real LG TV; later versions have only been tested in desktop Chrome. See [what still needs testing](#what-still-needs-testing).
+
+> **Made with an LLM.** Like the Google TV version, most of it was written with Claude, directed by the author.
+
+![Home](docs/inicio.jpg)
 
 | | | |
 |---|---|---|
-| ![Películas](docs/peliculas.jpg) | ![Ficha de una película](docs/pelicula.jpg) | ![Reproductor](docs/reproductor.jpg) |
+| ![Movies](docs/peliculas.jpg) | ![Film page](docs/pelicula.jpg) | ![Player](docs/reproductor.jpg) |
 
-## Requisitos
+## Requirements
 
-- Un televisor LG con **webOS TV 6 o posterior** (modelos 2021 en adelante).
-- Un servidor Jellyfin. Se prueba con Jellyfin 12.4.
-- Una computadora en la misma red, solo para instalarla.
+- An LG TV with **webOS TV 6 or later** (2021 models onwards).
+- A Jellyfin server. It is tested with Jellyfin 12.4.
+- A computer on the same network, only to install it.
 
-## Instalar
+## Install
 
-Siesta no está en la tienda de LG: se instala con el modo desarrollador, que es gratis.
+Siesta is not in the LG store. You install it with developer mode, which is free.
 
-**En la tele**
+**On the TV**
 
-1. Instalá **Developer Mode** desde la tienda de apps y entrá con una cuenta de [LG Developer](https://webostv.developer.lge.com).
-2. Activá *Dev Mode Status*. La tele se reinicia.
-3. Volvé a abrir Developer Mode y activá *Key Server*. Dejá a la vista la IP y la passphrase.
+1. Install **Developer Mode** from the app store and sign in with an [LG Developer](https://webostv.developer.lge.com) account.
+2. Turn on *Dev Mode Status*. The TV restarts.
+3. Open Developer Mode again and turn on *Key Server*. Keep the IP address and passphrase on screen.
 
-**En la computadora**
+**On the computer**
 
-1. Instalá [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop/releases/latest), para Windows, macOS o Linux.
-2. Agregá la tele con la IP y la passphrase.
-3. En *Apps*, elegí instalar un archivo y seleccioná `siesta-lg.ipk`, del [último release](https://github.com/frandevaux/siesta/releases/latest).
-4. Abrí Siesta en la tele y escribí la dirección de tu servidor. Para entrar, ingresá el código en Jellyfin, en Usuario → Quick Connect, o elegí *Usar contraseña*. Siesta no guarda la contraseña.
+1. Install [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop/releases/latest) for Windows, macOS or Linux.
+2. Add the TV with its IP address and passphrase.
+3. Under *Apps*, choose to install a file and select `siesta-lg.ipk` from the [latest release](https://github.com/frandevaux/siesta/releases/latest).
+4. Open Siesta on the TV and type your server address. To sign in, enter the code in Jellyfin, under User → Quick Connect, or choose *Use password*. Siesta does not store the password.
 
-La sesión de Developer Mode **vence**. Si no la renovás desde esa app, la tele borra lo que se instaló así.
+The Developer Mode session **expires**. If you do not renew it from that app, the TV deletes whatever was installed this way.
 
-**Si la tele está rooteada**, Dev Manager la maneja igual, sin sesión que venza. Homebrew Channel instala apps desde repositorios y Siesta todavía no está en ninguno.
+**If the TV is rooted**, Dev Manager handles it too, with no session to renew. Homebrew Channel installs apps from repositories, and Siesta is not in any of them yet.
 
-## Diferencias con Google TV
+## Differences from Google TV
 
-- El video lo decodifica la tele: TrueHD, FLAC y, donde LG no lo soporta, DTS los convierte el servidor.
-- Los subtítulos ASS se ven como texto simple, sin efectos. Los PGS y los de DVD los incrusta el servidor, que para eso recodifica el video: quedan en la imagen y no se corren al abrir los controles.
-- El temporizador frena el video y sale del reproductor, pero no apaga la tele: LG no publica ninguna API para eso.
-- No hay fila de Siesta en el inicio de la tele: LG no ofrece una forma pública de agregarla.
-- No está el ajuste de la frecuencia de la pantalla.
-- Funciona con el puntero y la rueda del Magic Remote.
+- The TV decodes the video. The server converts TrueHD, FLAC and, where LG does not support it, DTS.
+- ASS subtitles are shown as plain text, without effects. PGS and DVD subtitles are burned in by the server, which has to transcode the video: they are part of the picture and do not move when the controls open.
+- The sleep timer stops the video and leaves the player, but does not turn the TV off, because LG has no public API for that.
+- There is no Siesta row on the TV's home screen, because LG has no public way to add one.
+- There is no display refresh rate setting.
+- It works with the Magic Remote pointer and wheel.
 
-## Qué falta probar
+## What still needs testing
 
-En un televisor LG real, de forma sistemática:
+On a real LG TV, systematically:
 
-- Fluidez de los menús y memoria.
-- Video reempaquetado o recodificado por el servidor (HLS).
-- Cambio de audio, que depende de lo que ofrezca cada tele.
-- 4K, HDR y Dolby Vision.
-- La baja de volumen del temporizador y OK mantenido con el control.
+- Menu smoothness and memory use.
+- Video remuxed or transcoded by the server (HLS).
+- Switching audio tracks, which depends on what each TV offers.
+- 4K, HDR and Dolby Vision.
+- The sleep timer's volume fade, and holding OK on the remote.
 
-Si la probás, contá cómo te fue en [Issues](https://github.com/frandevaux/siesta/issues), con el modelo y la versión de webOS.
+If you try it, tell us how it went in [Issues](https://github.com/frandevaux/siesta/issues), with the model and webOS version.
 
-## Compilar
+## Build
 
-Hace falta Node.js 20 o posterior. Desde esta carpeta:
+You need Node.js 20 or later. From this folder:
 
 ```bash
 npm install
-npm run package    # deja dist/siesta-lg.ipk
+npm run package    # creates dist/siesta-lg.ipk
 ```
 
-Para instalarla y depurarla por consola, con la tele en modo desarrollador:
+To install and debug it from the command line, with the TV in developer mode:
 
 ```bash
-npx ares-setup-device            # nombre "lg", IP de la tele, puerto 9922, usuario prisoner
-npx ares-novacom --getkey -d lg  # pide la passphrase
+npx ares-setup-device            # name "lg", TV IP, port 9922, user prisoner
+npx ares-novacom --getkey -d lg  # asks for the passphrase
 npm run install:tv -- -d lg
 npm run launch -- -d lg
-npm run debug -- -d lg           # inspector de Chrome conectado a la tele
+npm run debug -- -d lg           # Chrome inspector connected to the TV
 ```
 
-### Pruebas
+### Tests
 
-Las de navegación y reproductor usan el Chrome instalado en la computadora.
+The `e2e` tests use the Chrome installed on your computer.
 
-| Comando | Qué prueba |
+| Command | What it tests |
 |---|---|
-| `npm test` | Funciones puras |
-| `npm run e2e:nav` | Ingreso y navegación, contra la [demo pública de Jellyfin](https://demo.jellyfin.org) |
-| `npm run e2e:player` | Reproductor, contra un servidor simulado (necesita ffmpeg) |
-| `npm run e2e:seasons` | Temporadas sueltas de Novedades y salto entre temporadas |
-| `npm run e2e:home` | Ingreso con contraseña, carrusel de Inicio, botones y tarjetas (necesita ffmpeg) |
-| `npm run e2e:languages` | Idioma de los subtítulos y pistas elegidas a mano (necesita ffmpeg) |
-| `npm run e2e:subtitles` | Que nada tape los subtítulos (necesita ffmpeg) |
-| `npm run e2e:ambient` | Mezclas, temporizador y sincronización de subtítulos (necesita ffmpeg) |
-| `npm run screenshots` | Rehace las capturas de esta página con la demo |
+| `npm test` | Pure functions, and that translations are complete |
+| `npm run e2e:nav` | Sign-in and navigation, against the [public Jellyfin demo](https://demo.jellyfin.org) |
+| `npm run e2e:player` | Player, against a simulated server (needs ffmpeg) |
+| `npm run e2e:seasons` | Single seasons in recent additions, and jumping between seasons |
+| `npm run e2e:home` | Password sign-in, Home carousel, buttons and cards (needs ffmpeg) |
+| `npm run e2e:languages` | Subtitle language and manually chosen tracks (needs ffmpeg) |
+| `npm run e2e:subtitles` | That nothing covers the subtitles (needs ffmpeg) |
+| `npm run e2e:ambient` | Shuffles, sleep timer and subtitle sync (needs ffmpeg) |
+| `npm run e2e:english` | The interface in English |
+| `npm run screenshots` | Retakes the screenshots on this page using the demo |
 
-## Licencia
+## License
 
-GPL-3.0 o posterior; ver [LICENSE](../LICENSE). El código reutilizado está detallado en [NOTICE](NOTICE). Las capturas son de la demo pública de Jellyfin; Caminandes es de la Blender Foundation (CC BY). Siesta no está afiliada al proyecto Jellyfin ni a LG.
+GPL-3.0 or later; see [LICENSE](../LICENSE). Reused code is listed in [NOTICE](NOTICE). Screenshots come from the public Jellyfin demo; Caminandes is by the Blender Foundation (CC BY). Siesta is not affiliated with the Jellyfin project or LG.
