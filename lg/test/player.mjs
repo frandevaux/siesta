@@ -1,15 +1,19 @@
 // Reproductor contra un Jellyfin simulado, con casos que la demo no tiene. Uso: npm run e2e:player
 import { createServer } from 'node:http'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { start } from './browser.mjs'
 
 mkdirSync('dist/medios', { recursive: true })
 const make = (file, color, ...audio) => {
 	const out = `dist/medios/${file}`
-	if (!existsSync(out)) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=${color}:s=640x360:r=24:d=120`,
+	if (existsSync(out)) return readFileSync(out)
+	// Las dos pruebas del reproductor pueden correr a la vez: cada una arma su archivo y lo renombra entero
+	const own = `dist/medios/${process.pid}-${file}`
+	execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=${color}:s=640x360:r=24:d=120`,
 		...audio.flatMap(f => ['-f', 'lavfi', '-i', `sine=f=${f}:d=120`]), ...[0, ...audio.map((_, i) => i + 1)].flatMap(n => ['-map', String(n)]),
-		'-c:v', 'libx264', '-g', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', out])
+		'-c:v', 'libx264', '-g', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', own])
+	renameSync(own, out)
 	return readFileSync(out)
 }
 const files = { direct: make('direct.mp4', 'navy', 300, 600), remux: make('remux.mp4', 'darkgreen', 600) }
