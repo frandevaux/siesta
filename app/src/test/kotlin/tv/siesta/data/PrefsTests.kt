@@ -30,6 +30,10 @@ class PrefsTests : FunSpec({
 	test("alterna películas y series mientras haya de las dos") {
 		alternate(listOf(1, 2, 3, 4), listOf(10, 20)) shouldBe listOf(1, 10, 2, 20, 3, 4)
 		alternate(emptyList(), listOf(10)) shouldBe listOf(10)
+		fun title(id: String, type: String) = parseItem(org.json.JSONObject("""{"Id":"$id","Name":"$id","Type":"$type","BackdropImageTags":["t"]}"""))
+		val all = listOf("a", "b", "c", "d").map { title(it, "Movie") } + listOf("s", "t", "u").map { title(it, "Series") }
+		// Ni lo que se saltea ni lo ya mostrado cortan la alternancia
+		pickFeatured(all, listOf("b"), setOf("s")).map { it.id } shouldBe listOf("a", "t", "c", "u", "d", "b")
 	}
 	test("con pocos títulos, el carrusel arranca cada vez con uno distinto") {
 		val all = ('a'..'f').map { parseItem(org.json.JSONObject("""{"Id":"$it","Name":"$it","Type":"Movie","BackdropImageTags":["t"]}""")) }

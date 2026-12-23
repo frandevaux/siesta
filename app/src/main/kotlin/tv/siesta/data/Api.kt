@@ -191,7 +191,7 @@ class Api(private val session: Session, private val cache: File) {
 		suspend fun both(played: Boolean?): List<Item> {
 			val movies = async { ask("Movie", played) }
 			val series = async { ask("Series", played) }
-			return alternate(movies.await(), series.await())
+			return movies.await() + series.await()
 		}
 		val fresh = both(false)
 		if (fresh.size >= FEATURED) fresh else (fresh + both(null)).distinctBy { it.id }

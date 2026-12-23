@@ -76,9 +76,12 @@ const val FEATURED = 6
 fun markSeen(seen: List<String>, shown: List<String>) = (shown.take(1) + shown.drop(1).reversed() + (seen - shown.toSet())).take(300)
 
 /** Elige la próxima tanda del carrusel: primero lo que no se mostró y después lo que hace más que no aparece. */
-fun pickFeatured(candidates: List<Item>, seen: List<String>, skip: Set<String>, count: Int = FEATURED): List<Item> =
-	candidates.filter { it.backdrop != null && it.id !in skip }
-		.sortedByDescending { seen.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(count)
+fun pickFeatured(candidates: List<Item>, seen: List<String>, skip: Set<String>, count: Int = FEATURED): List<Item> {
+	val (old, new) = candidates.filter { it.backdrop != null && it.id !in skip }.partition { it.id in seen }
+	// Se alterna después de filtrar: si no, sacar una serie dejaría dos películas seguidas
+	val (series, movies) = new.partition { it.type == "Series" }
+	return (alternate(movies, series) + old.sortedByDescending { seen.indexOf(it.id) }).take(count)
+}
 
 /** Una de cada una mientras alcance, para que las películas no tapen a las series. */
 fun <T> alternate(a: List<T>, b: List<T>) = List(maxOf(a.size, b.size)) { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }.flatten()
