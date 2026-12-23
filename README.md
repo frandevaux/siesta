@@ -7,7 +7,7 @@ Cliente **no oficial** de [Jellyfin](https://jellyfin.org) para Google TV y Andr
 ## Qué hace
 
 - Inicio con "Seguir viendo", novedades, favoritos y colecciones. Pestañas de películas, series, colecciones y búsqueda, con filtros.
-- Un canal propio en la pantalla principal de la tele, para retomar sin abrir la app.
+- Una fila en la pantalla principal de la tele, con lo que estás viendo y lo agregado recientemente.
 - **Mezclar**: series y colecciones al azar y sin fin, para dejar de fondo. No usa subtítulos y no toca lo visto ni el avance.
 - **Temporizador**: frena la reproducción al terminar el video o a los 30, 60 o 90 minutos, y puede apagar la tele.
 - Reproducción directa siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, en último caso, que lo recodifique.
@@ -50,7 +50,7 @@ keyPassword=...
 | Permiso | Para qué |
 |---|---|
 | Red | Hablar con tu servidor. La app no se conecta a ningún otro lado. |
-| Guía de TV | Publicar el canal en la pantalla principal. |
+| Guía de TV | Publicar la fila en la pantalla principal. |
 | Administrador del dispositivo (opcional) | Que el temporizador apague la pantalla. Se activa y se quita desde Ajustes, y solo permite eso. Hay que quitarlo antes de desinstalar la app. |
 
 La app acepta servidores sin HTTPS porque es lo habitual en una red local. Si entrás desde afuera de tu casa, usá HTTPS.

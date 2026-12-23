@@ -56,13 +56,14 @@ class MainActivity : Activity() {
 		playFrom(intent)
 	}
 
-	/** Lo elegido en "Seguir viendo" del inicio de la tele. */
+	/** Lo elegido en el inicio de la tele: continuar reproduce, lo agregado abre su ficha. */
 	private fun playFrom(intent: Intent) {
-		val id = intent.getStringExtra(PLAY) ?: return
+		val play = intent.getStringExtra(PLAY)
+		val id = play ?: intent.getStringExtra(OPEN) ?: return
 		if (!app.session.loggedIn || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
 		scope.launch {
-			try { play(app.api.item(id)) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-				Toast.makeText(this@MainActivity, "No se pudo reproducir: ${e.message}", Toast.LENGTH_LONG).show()
+			try { app.api.item(id).let { if (play != null) play(it) else open(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
+				Toast.makeText(this@MainActivity, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -122,7 +123,7 @@ class MainActivity : Activity() {
 		if (login != null) return
 		app.session.logout()
 		app.prefs.clearMixes()
-		app.scope.launch { TvHome.sync(app, emptyList()) }
+		app.scope.launch { TvHome.sync(app, emptyList(), emptyList()) }
 		(listOfNotNull(home as Screen?) + pages).distinct().forEach { it.destroy(); root.removeView(it.view) }
 		home = null
 		pages.clear()
@@ -238,6 +239,7 @@ class MainActivity : Activity() {
 
 	companion object {
 		const val PLAY = "play"
+		const val OPEN = "open"
 		private val TABS = listOf("Inicio", "Películas", "Series", "Colecciones", "Buscar", "Ajustes")
 		private val TYPES = listOf("Movie", "Series", "BoxSet")
 	}

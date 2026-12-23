@@ -19,7 +19,7 @@ class HomePage(host: MainActivity) : Page(host) {
 	private val hero = Hero(host).also(::addView)
 	override val header get() = hero
 	private var featured = emptyList<Item>()
-	private var upNext = emptyList<Item>()
+	private var shown: Home? = null
 	private var index = 0
 	private var loading: Job? = null
 	private var again = false
@@ -39,8 +39,7 @@ class HomePage(host: MainActivity) : Page(host) {
 			try {
 				again = false
 				host.app.api.refreshHome(host.app.prefs.mixes)?.let(::show)
-				val items = upNext
-				host.app.scope.launch { TvHome.sync(host.app, items) }
+				shown?.let { host.app.scope.launch { TvHome.sync(host.app, it.upNext, it.recent) } }
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
@@ -54,7 +53,7 @@ class HomePage(host: MainActivity) : Page(host) {
 	private fun show(home: Home) {
 		val id = featured.getOrNull(index)?.id
 		featured = home.featured
-		upNext = home.upNext
+		shown = home
 		index = featured.indexOfFirst { it.id == id }.coerceAtLeast(0)
 		setRows(home.rows)
 		turn(0)

@@ -35,21 +35,34 @@ fun planWatchNext(old: List<Published>, items: List<Item>): WatchNextPlan {
 	)
 }
 
+/** Tarjeta del canal: algo para continuar o algo agregado hace poco. */
+class HomeCard(val item: Item, val recent: Boolean) {
+	val key get() = (if (recent) "new:" else "") + item.id
+}
+
+/** Primero lo empezado y después lo nuevo, sin repetir lo que ya está en la primera parte. */
+fun homeCards(upNext: List<Item>, recent: List<Item>): List<HomeCard> {
+	val first = upNext.take(8)
+	val shown = first.flatMap { listOf(it.id, it.seriesId) }.toSet()
+	return first.map { HomeCard(it, false) } + recent.filter { it.id !in shown && (it.seriesId == null || it.seriesId !in shown) }.take(12).map { HomeCard(it, true) }
+}
+
 /**
- * Copia "Seguir viendo" al inicio de la tele, por dos caminos: la fila propia del sistema, que Google TV
- * reserva para algunas apps, y un canal de Butaca, que se muestra siempre.
+ * Lleva contenido al inicio de la tele, por dos caminos: la fila propia del sistema, que Google TV reserva
+ * para algunas apps, y un canal de Butaca. Google TV muestra un solo canal por app y con el nombre de la app:
+ * por eso lo empezado y lo nuevo van juntos y se distinguen por la imagen.
  */
 object TvHome {
 	private const val LIMIT = 10
 	private val lock = Mutex()
 
-	suspend fun sync(context: Context, items: List<Item>) = withContext(Dispatchers.IO) {
+	suspend fun sync(context: Context, upNext: List<Item>, recent: List<Item>) = withContext(Dispatchers.IO) {
 		lock.withLock {
-			val wanted = items.take(LIMIT)
+			val cards = homeCards(upNext, recent)
 			// Hay equipos sin una u otra; la app funciona igual
-			attempt { watchNext(context, wanted) }
-			attempt { channel(context, wanted) }
-			attempt { Art.trim(context, wanted.mapNotNull { it.landscape }) }
+			attempt { watchNext(context, upNext.take(LIMIT)) }
+			attempt { channel(context, cards) }
+			attempt { Art.trim(context, cards.mapNotNull { Art.uri(it.item, it.recent) } + upNext.take(LIMIT).mapNotNull { Art.uri(it, false) }) }
 		}
 	}
 
@@ -66,7 +79,7 @@ object TvHome {
 			?.use { c -> buildList { while (c.moveToNext()) add(Published(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2), c.getInt(3) != 0)) } }.orEmpty()
 		val plan = planWatchNext(old, items)
 		val now = System.currentTimeMillis()
-		fun values(i: Item) = program(context, i).apply {
+		fun values(i: Item) = program(context, i, false).apply {
 			put(WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE, if (i.positionMs > 0) WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE else WatchNextPrograms.WATCH_NEXT_TYPE_NEXT)
 			// La tele ordena por fecha: se escalona para respetar el orden de la app
 			put(WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, now - items.indexOf(i) * 1000L)
@@ -76,19 +89,22 @@ object TvHome {
 		for ((row, i) in plan.update) resolver.update(uri(row), values(i), null, null)
 	}
 
-	private fun channel(context: Context, items: List<Item>) {
+	private fun channel(context: Context, cards: List<HomeCard>) {
 		val resolver = context.contentResolver
-		val id = resolver.query(Channels.CONTENT_URI, arrayOf(Channels._ID), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
-			?: if (items.isEmpty()) return else createChannel(context) ?: return
+		val mine = resolver.query(Channels.CONTENT_URI, arrayOf(Channels._ID), null, null, Channels._ID)
+			?.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
+		mine.drop(1).forEach { resolver.delete(TvContract.buildChannelUri(it), null, null) }
+		val id = mine.firstOrNull() ?: if (cards.isEmpty()) return else createChannel(context) ?: return
 		val programs = TvContract.buildPreviewProgramsUriForChannel(id)
 		val old = resolver.query(programs, arrayOf(PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, PreviewPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
 			PreviewPrograms.COLUMN_WEIGHT), null, null, null)
 			?.use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getLong(1), c.getInt(2))) } }.orEmpty()
-		if (old.sortedByDescending { it.third }.map { it.first to it.second } == items.map { it.id to it.positionMs }) return
+		if (old.sortedByDescending { it.third }.map { it.first to it.second } == cards.map { it.key to it.item.positionMs }) return
 		resolver.delete(programs, null, null)
-		resolver.bulkInsert(PreviewPrograms.CONTENT_URI, items.mapIndexed { n, i -> program(context, i).apply {
+		resolver.bulkInsert(PreviewPrograms.CONTENT_URI, cards.mapIndexed { n, card -> program(context, card.item, card.recent).apply {
+			put(PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, card.key)
 			put(PreviewPrograms.COLUMN_CHANNEL_ID, id)
-			put(PreviewPrograms.COLUMN_WEIGHT, LIMIT - n)
+			put(PreviewPrograms.COLUMN_WEIGHT, cards.size - n)
 		} }.toTypedArray())
 	}
 
@@ -96,7 +112,7 @@ object TvHome {
 		val id = context.contentResolver.insert(Channels.CONTENT_URI, ContentValues().apply {
 			put(Channels.COLUMN_TYPE, Channels.TYPE_PREVIEW)
 			put(Channels.COLUMN_DISPLAY_NAME, context.getString(R.string.app_name))
-			put(Channels.COLUMN_APP_LINK_INTENT_URI, open(context, null))
+			put(Channels.COLUMN_APP_LINK_INTENT_URI, open(context))
 		})?.let(ContentUris::parseId) ?: return null
 		context.contentResolver.openOutputStream(TvContract.buildChannelLogoUri(id))?.use {
 			context.getDrawable(R.drawable.icon)!!.toBitmap(160, 160).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
@@ -106,12 +122,17 @@ object TvHome {
 		return id
 	}
 
-	private fun open(context: Context, id: String?) = Intent(Intent.ACTION_VIEW).setClass(context, MainActivity::class.java)
-		.apply { if (id != null) putExtra(MainActivity.PLAY, id) }.toUri(Intent.URI_INTENT_SCHEME)
+	private fun open(context: Context, id: String? = null, recent: Boolean = false) = Intent(Intent.ACTION_VIEW).setClass(context, MainActivity::class.java)
+		.apply { if (id != null) putExtra(if (recent) MainActivity.OPEN else MainActivity.PLAY, id) }.toUri(Intent.URI_INTENT_SCHEME)
 
 	/** Las dos tablas comparten el nombre de estas columnas. */
-	private fun program(context: Context, i: Item) = ContentValues().apply {
-		put(PreviewPrograms.COLUMN_TYPE, if (i.isEpisode) PreviewPrograms.TYPE_TV_EPISODE else PreviewPrograms.TYPE_MOVIE)
+	private fun program(context: Context, i: Item, recent: Boolean) = ContentValues().apply {
+		put(PreviewPrograms.COLUMN_TYPE, when (i.type) {
+			"Episode" -> PreviewPrograms.TYPE_TV_EPISODE
+			"Season" -> PreviewPrograms.TYPE_TV_SEASON
+			"Series" -> PreviewPrograms.TYPE_TV_SERIES
+			else -> PreviewPrograms.TYPE_MOVIE
+		})
 		put(PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, i.id)
 		put(PreviewPrograms.COLUMN_TITLE, i.seriesName ?: i.name)
 		if (i.isEpisode) {
@@ -119,10 +140,10 @@ object TvHome {
 			i.season?.let { put(PreviewPrograms.COLUMN_SEASON_DISPLAY_NUMBER, it.toString()) }
 			i.episode?.let { put(PreviewPrograms.COLUMN_EPISODE_DISPLAY_NUMBER, it.toString()) }
 		}
-		i.landscape?.let { put(PreviewPrograms.COLUMN_POSTER_ART_URI, Art.uri(it).toString()) }
+		Art.uri(i, recent)?.let { put(PreviewPrograms.COLUMN_POSTER_ART_URI, it.toString()) }
 		put(PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO, PreviewPrograms.ASPECT_RATIO_16_9)
 		put(PreviewPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, i.positionMs)
 		put(PreviewPrograms.COLUMN_DURATION_MILLIS, i.runtimeMs)
-		put(PreviewPrograms.COLUMN_INTENT_URI, open(context, i.id))
+		put(PreviewPrograms.COLUMN_INTENT_URI, open(context, i.id, recent))
 	}
 }

@@ -24,6 +24,11 @@ class TvHomeTests : FunSpec({
 		planWatchNext(hidden, listOf(item("a", 100))).run { delete.isEmpty() && insert.isEmpty() && update.isEmpty() } shouldBe true
 		planWatchNext(hidden, listOf(item("a", 150))).run { delete to insert.map { it.id } } shouldBe (listOf(1L) to listOf("a"))
 	}
+	test("lo nuevo va después de lo empezado y sin repetirlo") {
+		val cards = homeCards(listOf(item("a", 100), item("b")), listOf(item("c"), item("a"), item("d")))
+		cards.map { it.key } shouldBe listOf("a", "b", "new:c", "new:d")
+		homeCards(emptyList(), emptyList()) shouldBe emptyList()
+	}
 	test("lo último mezclado va primero y no se repite") {
 		recent(listOf("a", "b", "c"), "c") shouldBe listOf("c", "a", "b")
 		recent(emptyList(), "a") shouldBe listOf("a")

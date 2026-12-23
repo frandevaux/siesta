@@ -29,7 +29,7 @@ enum class Sort(val key: String, val label: String) {
 
 enum class RowStyle { LANDSCAPE, POSTER, EPISODE, PERSON, SEASON }
 data class Row(val title: String, val style: RowStyle, val items: List<Item>, val start: Int = 0, val mix: Boolean = false)
-data class Home(val featured: List<Item>, val rows: List<Row>, val upNext: List<Item>)
+data class Home(val featured: List<Item>, val rows: List<Row>, val upNext: List<Item>, val recent: List<Item>)
 /** De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado. */
 enum class Mode { DIRECT, REMUX, TRANSCODE }
 
@@ -123,12 +123,17 @@ class Api(private val session: Session, private val cache: File) {
 			get("/Items", "userId" to user, "includeItemTypes" to "Movie,Series", "recursive" to true, "filters" to "IsFavorite",
 				"sortBy" to "SortName", "limit" to 40, *cardParams)
 		}
+		// Todas las bibliotecas juntas, para el inicio de la tele: por separado no se sabe cuál es más nuevo
+		val recent = async {
+			get("/Items/Latest", "userId" to user, "includeItemTypes" to "Movie,Episode", "limit" to 20, *cardParams.copyOfRange(0, 2))
+		}
 		val mix = async {
 			if (mixes.isEmpty()) JSONArray() else JSONObject(get("/Items", "userId" to user, "ids" to mixes.joinToString(","), *cardParams))
 				.optJSONArray("Items").objects().sortedBy { mixes.indexOf(it.optString("Id")) }.let(::JSONArray)
 		}
 		JSONObject()
 			.put("mix", mix.await())
+			.put("recent", JSONArray(recent.await()))
 			.put("fav", JSONObject(favorites.await()).optJSONArray("Items"))
 			.put("resume", JSONObject(resume.await()).optJSONArray("Items"))
 			.put("next", JSONObject(next.await()).optJSONArray("Items"))
@@ -153,7 +158,7 @@ class Api(private val session: Session, private val cache: File) {
 		}.filter { it.items.isNotEmpty() }
 		val pools = latest.map { (_, items) -> items.filter { it.backdrop != null && !it.isEpisode && it.type != "Season" } }
 		val featured = (0 until 3).flatMap { i -> pools.mapNotNull { it.getOrNull(i) } }.distinctBy { it.id }.take(6)
-		return Home(featured, rows, upNext)
+		return Home(featured, rows, upNext, parseItems(o.optJSONArray("recent")))
 	}
 
 	private val homeFile get() = File(cache, "home-${session.userId}.json")
