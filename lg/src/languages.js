@@ -50,3 +50,14 @@ export function inLanguage(tracks, wanted) {
 	return tracks.filter(t => sameLanguage(spokenLanguage(t.language, t.title), wanted))
 		.reduce((best, t) => (best && score(best) <= score(t) ? best : t), null)
 }
+
+/**
+ * Pistas de audio del archivo en el orden en que las enumera la tele. LG pone primero la predeterminada (medido en
+ * webOS 26); si los idiomas que informa coinciden solo con el orden del archivo, vale ese.
+ */
+export function tvOrder(audio, tracks) {
+	const main = audio.find(a => a.main)
+	const mainFirst = main ? [main, ...audio.filter(a => a !== main)] : audio
+	const fits = list => list.every((a, i) => !a.language || !tracks[i].language || sameLanguage(a.language, tracks[i].language))
+	return !fits(mainFirst) && fits(audio) ? audio : mainFirst
+}

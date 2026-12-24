@@ -1,6 +1,6 @@
 import * as api from './api.js'
 import { appear, el, focus, focused, hasFocus, Panel, pill, step, toast } from './dom.js'
-import { inLanguage, spokenLanguage } from './languages.js'
+import { inLanguage, spokenLanguage, tvOrder } from './languages.js'
 import { clock, reshuffle, shiftLabel, TICKS_PER_MS } from './models.js'
 import { needsRemux, prefs, setNeedsRemux } from './prefs.js'
 import { buildProfile } from './profile.js'
@@ -21,12 +21,19 @@ const toTrack = o => ({
 })
 
 /** Lo que el servidor decidió para este video: directo, remux o transcodificado. */
-async function resolve(id, startMs, audio, subtitle, mode, bitrate) {
+async function resolve(id, startMs, audio, subtitle, mode, bitrate, file) {
 	const video = document.createElement('video')
 	// LG quitó DTS entre 2020 y 2022 (webOS 5 a 22), aunque el navegador diga otra cosa
 	const dts = tv.version >= 23 && !!(video.canPlayType('video/mp4; codecs="dts-"') || video.canPlayType('video/mp4; codecs="dts+"'))
 	const profile = buildProfile({ version: tv.version, dolbyVision: tv.dolbyVision, dts })
-	const info = await api.playbackInfo(id, { profile, startMs, audio, subtitle, mode, bitrate })
+	const ask = source => api.playbackInfo(id, { profile, startMs, audio, subtitle, source, mode, bitrate })
+	// El archivo principal lleva el mismo id que el título; si no fuera así, se averigua cuál es y se vuelve a pedir
+	let info = await ask(file || id)
+	if (!(info.MediaSources || []).length) {
+		info = await ask()
+		const found = (info.MediaSources || [])[0]
+		if (found) info = await ask(found.Id)
+	}
 	if (info.ErrorCode) throw new Error(t('server_answered', info.ErrorCode))
 	const source = (info.MediaSources || [])[0]
 	if (!source) throw new Error(t('no_video_file'))
@@ -207,7 +214,7 @@ export class Player {
 		}
 		const bitrate = this.mbps * 1000000
 		try {
-			const [it, first] = await Promise.all([fresh ? api.item(id) : this.item, resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate)])
+			const [it, first] = await Promise.all([fresh ? api.item(id) : this.item, resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate, fresh ? null : this.stream && this.stream.sourceId)])
 			let s = first
 			// Lo elegido a mano en el episodio anterior; si no, el audio del archivo y los subtítulos de Ajustes
 			if (fresh && turn === this.turn) {
@@ -215,7 +222,7 @@ export class Player {
 				if (audio) this.audioIndex = audio.index
 				const sub = inLanguage(s.subtitles, this.subtitleLanguage)
 				if (sub) this.subtitleIndex = sub.index
-				if ((sub && sub.delivery !== 'External') || (audio && !s.direct && audio.index !== s.defaultAudio)) s = await resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate)
+				if ((sub && sub.delivery !== 'External') || (audio && !s.direct && audio.index !== s.defaultAudio)) s = await resolve(id, startMs, this.audioIndex, this.subtitleIndex, mode, bitrate, s.sourceId)
 			}
 			if (turn !== this.turn) return
 			this.item = it
@@ -296,9 +303,10 @@ export class Player {
 		const tracks = this.video.audioTracks
 		if (n < 0) return false
 		if (tracks && tracks.length === s.audio.length) {
+			const k = tvOrder(s.audio, tracks).indexOf(s.audio[n])
 			// Primero se enciende la nueva, para no quedar un instante sin ninguna
-			if (!tracks[n].enabled) tracks[n].enabled = true
-			for (let i = 0; i < tracks.length; i++) if (i !== n && tracks[i].enabled) tracks[i].enabled = false
+			if (!tracks[k].enabled) tracks[k].enabled = true
+			for (let i = 0; i < tracks.length; i++) if (i !== k && tracks[i].enabled) tracks[i].enabled = false
 			return false
 		}
 		if (n === Math.max(0, s.audio.findIndex(t => t.main))) return false

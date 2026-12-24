@@ -217,13 +217,15 @@ export const setFavorite = (id, on) => request(on ? 'POST' : 'DELETE', url(`/Use
 
 // Reproducción
 
-export const playbackInfo = (id, { profile, startMs, audio, subtitle, mode, bitrate }) => post(`/Items/${id}/PlaybackInfo`, user(), {
+/** Sin source el servidor ignora audio y subtitle, y usa las pistas por defecto del usuario. */
+export const playbackInfo = (id, { profile, startMs, audio, subtitle, source, mode, bitrate }) => post(`/Items/${id}/PlaybackInfo`, user(), {
 	UserId: session.userId,
 	DeviceProfile: profile,
 	MaxStreamingBitrate: bitrate,
 	StartTimeTicks: Math.round(startMs * TICKS_PER_MS),
 	AudioStreamIndex: audio ?? undefined,
 	SubtitleStreamIndex: subtitle,
+	MediaSourceId: source,
 	EnableDirectPlay: mode === DIRECT,
 	EnableDirectStream: mode !== TRANSCODE,
 	EnableTranscoding: true,

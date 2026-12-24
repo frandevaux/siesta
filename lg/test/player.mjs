@@ -67,8 +67,13 @@ const server = createServer(async (q, r) => {
 	if (p === '/Videos/ActiveEncodings') { reports.push(['encoding', {}]); return r.writeHead(204).end() }
 	if (p.endsWith('/PlaybackInfo')) {
 		const b = JSON.parse(body)
-		infos.push({ id, direct: b.EnableDirectPlay, copy: b.AllowVideoStreamCopy, audio: b.AudioStreamIndex, sub: b.SubtitleStreamIndex })
-		return json({ PlaySessionId: `ps${infos.length}`, MediaSources: [{ Id: id, Container: 'mp4', ETag: 't', SupportsDirectPlay: b.EnableDirectPlay && b.SubtitleStreamIndex !== 5, SupportsDirectStream: b.AllowVideoStreamCopy, DefaultAudioStreamIndex: 1,
+		// Como el servidor real: un archivo que no existe no devuelve nada, y sin decir cuál es se ignoran las pistas pedidas
+		// y usa las del usuario, acá los subtítulos de imagen
+		const file = id === 'versiones' ? 'archivo' : id
+		if (b.MediaSourceId && b.MediaSourceId !== file) return json({ MediaSources: [], ErrorCode: 'NoCompatibleStream' })
+		if (!b.MediaSourceId) Object.assign(b, { AudioStreamIndex: undefined, SubtitleStreamIndex: 5 })
+		infos.push({ id, source: b.MediaSourceId, direct: b.EnableDirectPlay, copy: b.AllowVideoStreamCopy, audio: b.AudioStreamIndex, sub: b.SubtitleStreamIndex })
+		return json({ PlaySessionId: `ps${infos.length}`, MediaSources: [{ Id: file, Container: 'mp4', ETag: 't', SupportsDirectPlay: b.EnableDirectPlay && b.SubtitleStreamIndex !== 5, SupportsDirectStream: b.AllowVideoStreamCopy, DefaultAudioStreamIndex: 1,
 			TranscodingUrl: `/Videos/${id}/remux.mp4?ApiKey=x`, MediaStreams: TRACKS[id] ? streams(TRACKS[id]) : [{ Index: 0, Type: 'Video', Codec: 'h264' }, { Index: 1, Type: 'Audio', Language: 'eng', DisplayTitle: 'Inglés', IsDefault: true }, { Index: 2, Type: 'Audio', Language: 'spa', DisplayTitle: 'Español' },
 				sub(3, 'vtt', 'spa'), sub(4, 'ass', 'eng'), sub(5, 'pgssub', 'spa', 'Encode')] }] })
 	}
@@ -325,6 +330,10 @@ async function playerSuite() {
 	check('PGS: pide incrustarlo y sigue en el mismo lugar', await running(40) && infos[infos.length - 1].sub === 5 && /remux/.test((await state()).src), JSON.stringify([infos, await state()]))
 	await option('Subtítulos', 'No')
 	check('sin PGS vuelve a directo', await until(() => /stream\.mp4/.test((document.querySelector('video') || {}).src)) && await running(40), JSON.stringify(infos))
+	await page.evaluate(() => host.closePlayer()); infos.length = 0
+	await play({ id: 'versiones', type: 'Movie' })
+	check('si el archivo tiene otro id, lo averigua y respeta las pistas', await running(.3) && /stream\.mp4/.test((await state()).src) && infos[infos.length - 1].source === 'archivo' && infos[infos.length - 1].sub === -1, JSON.stringify(infos))
+	await page.evaluate(() => host.closePlayer()); await play({ id: 'e1', positionMs: 40000 }); await running(40)
 	await option('Audio', 'Español')
 	check('otro audio, sin audioTracks: pide remux', await until(() => /remux/.test((document.querySelector('video') || {}).src)) && await running(40) && infos[infos.length - 1].audio === 2, JSON.stringify(infos))
 	await key('ArrowUp'); await key('ArrowRight', 2, 60); await page.waitForTimeout(1000)
