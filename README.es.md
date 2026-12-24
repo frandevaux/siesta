@@ -30,12 +30,12 @@ Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas dif
 - **Fila en Google TV** con lo que dejaste empezado y lo agregado recientemente, sin abrir la app.
 - **Mezclar**: pone una serie o una colección al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
 - **Temporizador**: frena al terminar el video o a los 30, 60 o 90 minutos. Si le das permiso, también apaga la tele.
-- **Reproducción directa** siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, como último recurso, que lo recodifique.
+- **Reproducción directa** siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, como último recurso, que lo recodifique. En directo, los subtítulos de texto, ASS y PGS los dibuja la app: activarlos no obliga a recodificar.
 - **En el reproductor**: subtítulos con idioma por defecto (distingue español latino y de España), tamaño y sincronización ajustables, elección de audio, capítulos, miniaturas al adelantar, salto de intros, velocidad, calidad y ajuste de la frecuencia de la pantalla.
 
 ## Instalar
 
-Necesitás una tele o un dongle con Android 8 o posterior (o una LG con webOS 6) y un servidor Jellyfin. Se entra con Quick Connect o con usuario y contraseña. Siesta se prueba con Jellyfin 12.4.
+Necesitás una tele o un dongle con Android 8 o posterior (o una LG con webOS 6) y un servidor Jellyfin. Se entra con Quick Connect o con usuario y contraseña. Siesta se prueba con Jellyfin 12.4 en un Chromecast con Google TV, incluidos Dolby Vision y subtítulos PGS.
 
 | Archivo | Para qué equipo |
 |---|---|

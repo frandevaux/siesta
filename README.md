@@ -30,12 +30,12 @@ This is what it does on Google TV and Android TV. The LG version has [some diffe
 - **Google TV row** with what you left halfway and what was added recently, without opening the app.
 - **Shuffle**: plays a series or collection in random order, endlessly, as background TV. It uses no subtitles and leaves your watched status and progress alone.
 - **Sleep timer**: stops at the end of the video or after 30, 60 or 90 minutes. If you allow it, it also turns the TV off.
-- **Direct play** whenever possible. If that fails, it asks the server to remux the file and, as a last resort, to transcode it.
+- **Direct play** whenever possible. If that fails, it asks the server to remux the file and, as a last resort, to transcode it. In direct play the app draws text, ASS and PGS subtitles itself, so turning them on does not force a transcode.
 - **In the player**: a default subtitle language (Latin American and European Spanish are separate options), subtitle size and sync, audio track selection, chapters, thumbnails while seeking, intro skipping, speed, quality and display refresh rate matching.
 
 ## Install
 
-You need a TV or streaming device with Android 8 or later (or an LG TV with webOS 6) and a Jellyfin server. You can sign in with Quick Connect or with your username and password. Siesta is tested with Jellyfin 12.4.
+You need a TV or streaming device with Android 8 or later (or an LG TV with webOS 6) and a Jellyfin server. You can sign in with Quick Connect or with your username and password. Siesta is tested with Jellyfin 12.4 on a Chromecast with Google TV, including Dolby Vision and PGS subtitles.
 
 | File | Device |
 |---|---|
