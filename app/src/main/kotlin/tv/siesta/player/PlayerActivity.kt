@@ -22,6 +22,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -68,6 +69,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	private lateinit var root: FrameLayout
 	private lateinit var frame: AspectRatioFrameLayout
 	private lateinit var subtitles: SubtitleView
+	private var shown = emptyList<Cue>()
 	private lateinit var captions: Captions
 	private lateinit var captionsFrame: AspectRatioFrameLayout
 	private lateinit var controls: Controls
@@ -270,7 +272,18 @@ class PlayerActivity : Activity(), Player.Listener {
 		player.selectSubtitle(s, s.subtitles.firstOrNull { it.index == subtitleIndex })
 	}
 
-	override fun onCues(cues: CueGroup) = subtitles.setCues(cues.cues.map { it.softened(dp(5f), dp(1f), lift = cues.cues.size == 1) })
+	override fun onCues(cues: CueGroup) {
+		shown = cues.cues.map { it.softened(dp(5f), dp(1f), lift = cues.cues.size == 1) }
+		drawCues()
+	}
+
+	/** Con un panel abierto, los subtítulos se acomodan en el lugar que deja libre. */
+	private fun drawCues() {
+		val taken = if (panel == null) 0 else dp(400)
+		subtitles.getChildAt(0).setPadding(0, 0, taken, 0)
+		subtitles.setCues(if (taken == 0 || subtitles.width == 0) shown else shown.map { it.beside(1f - taken.toFloat() / subtitles.width) })
+	}
+
 	override fun onVideoSizeChanged(size: VideoSize) {
 		if (size.height > 0) for (f in listOf(frame, captionsFrame)) f.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
 	}
@@ -483,11 +496,10 @@ class PlayerActivity : Activity(), Player.Listener {
 			root.addView(it, FrameLayout.LayoutParams(dp(340), WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(48); bottomMargin = dp(48); topMargin = dp(48) })
 		}
 		controls.visibility = View.INVISIBLE
-		// Los renglones anchos se acomodan en el lugar que deja libre
-		subtitles.getChildAt(0).setPadding(0, 0, dp(400), 0)
+		drawCues()
 	}
 
-	private fun closePanel() { panel?.let(root::removeView); panel = null; subtitles.getChildAt(0).setPadding(0, 0, 0, 0) }
+	private fun closePanel() { panel?.let(root::removeView); panel = null; drawCues() }
 
 	private fun show() {
 		if (controls.visibility != View.VISIBLE) {

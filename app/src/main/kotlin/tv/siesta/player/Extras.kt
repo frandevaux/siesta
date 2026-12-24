@@ -93,6 +93,28 @@ fun Cue.softened(radius: Float, drop: Float, lift: Boolean): Cue {
 	}.build()
 }
 
+/** Lugar de un subtítulo en imagen, en fracciones del ancho (left, width) y del alto (top, height). */
+data class Spot(val left: Float, val top: Float, val width: Float, val height: Float) {
+	/**
+	 * El mismo lugar cuando un panel deja libre solo la parte izquierda, [free] del ancho: las fracciones pasan a ser de esa parte.
+	 * Conserva la forma y, si no entra con un margen, se achica parejo sin despegarse de su borde inferior.
+	 */
+	fun beside(free: Float): Spot {
+		val scale = minOf(1f, free * FILL / width)
+		val w = width * scale / free
+		return Spot(((left + width / 2) - w / 2).coerceIn(0f, 1f - w), top + height * (1 - scale), w, height * scale)
+	}
+
+	private companion object { const val FILL = .9f }
+}
+
+/** Los textos se reparten solos en renglones; las imágenes (PGS) se aplastarían con el ancho. */
+fun Cue.beside(free: Float): Cue {
+	if (bitmap == null || free >= 1f || free <= 0f || listOf(position, line, size, bitmapHeight).any { it == Cue.DIMEN_UNSET }) return this
+	val s = Spot(position, line, size, bitmapHeight).beside(free)
+	return buildUpon().setPosition(s.left).setLine(s.top, lineType).setSize(s.width).setBitmapHeight(s.height).build()
+}
+
 private class SoftShadow(private val radius: Float, private val drop: Float) : CharacterStyle() {
 	override fun updateDrawState(paint: TextPaint) = paint.setShadowLayer(radius, 0f, drop, Color.BLACK)
 }
