@@ -4,7 +4,7 @@
 
 Cliente no oficial de [Jellyfin](https://jellyfin.org) para televisores LG con webOS. Es la versión web de [Siesta para Google TV](../README.es.md): mismo diseño, mismas pantallas y mismo comportamiento. Está hecha en JavaScript, sin framework, y pesa unos 250 KB. La interfaz está en español si la tele está en español y, si no, en inglés.
 
-> **Experimental.** La 0.4.0 se usó en un televisor LG real; las siguientes se probaron solo en Chrome de escritorio. Más abajo está lo que [falta comprobar](#qué-falta-probar).
+> **Experimental.** Se probó en un solo televisor LG, con webOS 26. Más abajo está [lo que funciona ahí y lo que falta probar](#pruebas-en-una-tele-real).
 
 ![Inicio](docs/inicio.jpg)
 
@@ -46,17 +46,19 @@ La sesión de Developer Mode **vence**. Si no la renovás desde esa app, la tele
 - El temporizador frena el video y sale del reproductor, pero no apaga la tele: LG no publica ninguna API para eso.
 - No hay fila de Siesta en el inicio de la tele: LG no ofrece una forma pública de agregarla.
 - No está el ajuste de la frecuencia de la pantalla.
-- Funciona con el puntero y la rueda del Magic Remote.
+- Al cambiar la velocidad, la tele retrocede unos segundos.
+- Está pensada para usarse también con el puntero y la rueda del Magic Remote, todavía sin probar en una tele.
 
-## Qué falta probar
+## Pruebas en una tele real
 
-En un televisor LG real, de forma sistemática:
+**Probado en una LG con webOS 26**: reproducción directa, incluidos HDR y AV1, adelantar y retroceder, subtítulos de texto y ASS, su sincronización y el cambio de audio.
 
-- Fluidez de los menús y memoria.
-- Video reempaquetado o recodificado por el servidor (HLS).
-- Cambio de audio, que depende de lo que ofrezca cada tele.
-- 4K, HDR y Dolby Vision.
-- La baja de volumen del temporizador y OK mantenido con el control.
+**Falta probar**:
+
+- Otros modelos y versiones de webOS, desde webOS 6.
+- Dolby Vision.
+- Más variedad de videos convertidos por el servidor.
+- La baja de volumen del temporizador, OK mantenido con el control y el puntero del Magic Remote.
 
 Si la probás, contá cómo te fue en [Issues](https://github.com/frandevaux/siesta/issues), con el modelo y la versión de webOS.
 

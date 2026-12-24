@@ -13,7 +13,7 @@
 
 Siesta es una app **no oficial**, hecha en Kotlin con vistas nativas y pensada para equipos con poca memoria, como el Chromecast con Google TV. El APK pesa entre 6 y 7 MB. La interfaz sigue el idioma de la tele: español si está en español y, si no, inglés.
 
-También hay una [versión para teles LG](lg/README.es.md), **experimental**: la 0.4.0 se usó en una tele real; las siguientes se probaron solo en Chrome de escritorio.
+También hay una [versión para teles LG](lg/README.es.md), **experimental**: se probó en una sola tele LG, con webOS 26.
 
 | | |
 |---|---|

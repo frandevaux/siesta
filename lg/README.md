@@ -4,7 +4,7 @@
 
 An unofficial [Jellyfin](https://jellyfin.org) client for LG TVs with webOS. It is the web version of [Siesta for Google TV](../README.md), with the same design, screens and behavior. It is written in JavaScript without a framework and weighs about 250 KB. The interface is in Spanish if the TV is in Spanish, and in English otherwise.
 
-> **Experimental.** Version 0.4.0 was used on a real LG TV; later versions have only been tested in desktop Chrome. See [what still needs testing](#what-still-needs-testing).
+> **Experimental.** It has been tested on a single LG TV, with webOS 26. See [what works there and what still needs testing](#testing-on-a-real-tv).
 
 ![Home](docs/inicio.jpg)
 
@@ -46,17 +46,19 @@ The Developer Mode session **expires**. If you do not renew it from that app, th
 - The sleep timer stops the video and leaves the player, but does not turn the TV off, because LG has no public API for that.
 - There is no Siesta row on the TV's home screen, because LG has no public way to add one.
 - There is no display refresh rate setting.
-- It works with the Magic Remote pointer and wheel.
+- Changing the playback speed makes the TV jump back a few seconds.
+- It is designed to work with the Magic Remote pointer and wheel, not yet tested on a TV.
 
-## What still needs testing
+## Testing on a real TV
 
-On a real LG TV, systematically:
+**Tested on an LG TV with webOS 26**: direct play, including HDR and AV1, seeking, text and ASS subtitles, subtitle sync and switching audio tracks.
 
-- Menu smoothness and memory use.
-- Video remuxed or transcoded by the server (HLS).
-- Switching audio tracks, which depends on what each TV offers.
-- 4K, HDR and Dolby Vision.
-- The sleep timer's volume fade, and holding OK on the remote.
+**Still to be tested**:
+
+- Other models and webOS versions, from webOS 6.
+- Dolby Vision.
+- A wider range of video converted by the server.
+- The sleep timer's volume fade, holding OK on the remote, and the Magic Remote pointer.
 
 If you try it, tell us how it went in [Issues](https://github.com/frandevaux/siesta/issues), with the model and webOS version.
 
