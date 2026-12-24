@@ -31,6 +31,7 @@ import tv.siesta.app
 import tv.siesta.data.Spoken
 import tv.siesta.data.spokenLanguage
 import tv.siesta.data.Api
+import tv.siesta.data.askFile
 import tv.siesta.data.DeviceProfile
 import tv.siesta.data.Mode
 import tv.siesta.data.objects
@@ -110,8 +111,9 @@ class Stream(val itemId: String, val sourceId: String, val session: String, val 
 		}).build()
 }
 
-suspend fun Api.resolve(itemId: String, startMs: Long, audio: Int?, subtitle: Int, mode: Mode, bitrate: Int): Stream {
-	val info = playbackInfo(itemId, DeviceProfile.json, startMs, audio, subtitle, null, mode, bitrate)
+/** [file]: el archivo ya conocido de este título, si se está volviendo a pedir. */
+suspend fun Api.resolve(itemId: String, file: String?, startMs: Long, audio: Int?, subtitle: Int, mode: Mode, bitrate: Int): Stream {
+	val info = askFile(file ?: itemId) { playbackInfo(itemId, DeviceProfile.json, startMs, audio, subtitle, it, mode, bitrate) }
 	info.optString("ErrorCode").takeIf { it.isNotEmpty() && it != "null" }?.let { error(tr(R.string.server_answered, it)) }
 	val source = info.optJSONArray("MediaSources").objects().firstOrNull() ?: error(tr(R.string.no_video_file))
 	val transcoding = source.optString("TranscodingUrl").takeIf { it.isNotEmpty() && it != "null" }

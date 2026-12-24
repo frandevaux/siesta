@@ -37,6 +37,18 @@ data class Home(val rows: List<Row>, val upNext: List<Item>, val recent: List<It
 /** De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado. */
 enum class Mode { DIRECT, REMUX, TRANSCODE }
 
+/**
+ * Hace un pedido de reproducción diciendo de qué archivo es. El principal lleva el mismo id que el título;
+ * si no fuera así, se averigua cuál es y se vuelve a pedir.
+ */
+suspend fun askFile(file: String, ask: suspend (String?) -> JSONObject): JSONObject {
+	fun JSONObject.first() = optJSONArray("MediaSources")?.optJSONObject(0)
+	val info = ask(file)
+	if (info.first() != null) return info
+	val any = ask(null)
+	return any.first()?.optString("Id")?.takeIf { it.isNotEmpty() }?.let { ask(it) } ?: any
+}
+
 data class Segment(val type: String, val startMs: Long, val endMs: Long)
 
 /** Cliente mínimo de Jellyfin: solo los pedidos y campos que la app muestra. */
@@ -289,6 +301,7 @@ class Api(private val session: Session, private val cache: File) {
 
 	// Reproducción
 
+	/** Sin [source] el servidor ignora [audio] y [subtitle], y usa las pistas por defecto del usuario. */
 	suspend fun playbackInfo(id: String, profile: JSONObject, startMs: Long, audio: Int?, subtitle: Int, source: String?, mode: Mode, bitrate: Int) =
 		JSONObject(call("POST", url("/Items/$id/PlaybackInfo", "userId" to session.userId), JSONObject().apply {
 			put("UserId", session.userId)

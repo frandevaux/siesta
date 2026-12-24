@@ -189,13 +189,13 @@ class PlayerActivity : Activity(), Player.Listener {
 				}
 				// Si falla suelto cancela todo lo demás y cierra la app: el error se mira recién al esperarlo
 				val itemAsync = async { runCatching { item?.takeIf { it.id == id } ?: api.item(id) } }
-				var s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
+				var s = api.resolve(id, stream?.takeIf { it.itemId == id }?.sourceId, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
 				// Los subtítulos de Ajustes, o lo que se eligió a mano en el episodio anterior
 				if (item?.id != id) {
 					audioIndex = s.audio.inLanguage(audioLanguage)?.index
 					subtitleIndex = s.subtitles.inLanguage(subtitleLanguage)?.index ?: -1
 					val burned = s.subtitles.firstOrNull { it.index == subtitleIndex }?.delivery == "Encode"
-					if (burned || (!s.direct && audioIndex != null && audioIndex != s.defaultAudio)) s = api.resolve(id, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
+					if (burned || (!s.direct && audioIndex != null && audioIndex != s.defaultAudio)) s = api.resolve(id, s.sourceId, startMs, audioIndex, subtitleIndex, mode, mbps * 1_000_000)
 				}
 				val it = itemAsync.await().getOrThrow()
 				item = it
