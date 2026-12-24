@@ -27,7 +27,8 @@ export class Backdrop {
 		if (!ref) { this.art = null; return this.present() }
 		const ready = this.cache.get(key)
 		if (ready) { this.art = ready; return this.present() }
-		load(ref).then(art => {
+		load(ref, () => this.key === key).then(art => {
+			if (!art) return
 			this.cache.set(key, art)
 			// Cada fondo ocupa unos 8 MB: se guardan solo los últimos
 			while (this.cache.size > 3) this.cache.delete(this.cache.keys().next().value)
@@ -72,64 +73,91 @@ function cover(g, img, w, h) {
 	g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s)
 }
 
-/** Degradado con curva suave: uno lineal deja una línea visible donde termina. */
+/** Degradado con curva suave: uno lineal deja una línea visible donde termina. Medidas en partes del lienzo. */
 function shade(g, x0, y0, x1, y1, from) {
-	const grad = g.createLinearGradient(x0, y0, x1, y1)
+	const { width, height } = g.canvas
+	const grad = g.createLinearGradient(x0 * width, y0 * height, x1 * width, y1 * height)
 	for (let i = 0; i <= 12; i++) {
 		const t = i / 12
 		grad.addColorStop(t, `rgba(0,0,0,${(from * (1 - t * t * (3 - 2 * t))).toFixed(3)})`)
 	}
 	g.fillStyle = grad
-	g.fillRect(0, 0, W, H)
+	g.fillRect(0, 0, width, height)
 }
+
+function shades(g, top) {
+	shade(g, 0, 0, .85, 0, .88)
+	shade(g, 0, 1, 0, .3, .95)
+	// Arriba, para que se lean las pestañas
+	shade(g, 0, 0, 0, .26, top)
+}
+
+/** Lienzo chico en memoria común: leer uno de la placa gráfica frena la pantalla. */
+const smallCanvas = () => canvas(SW, SH).getContext('2d', { alpha: false, willReadFrequently: true })
 
 /** Vidrio de los botones: el mismo fondo que tienen detrás, desenfocado y con un velo blanco. */
 async function pane(from, blur) {
-	const c = canvas(SW, SH)
-	const g = c.getContext('2d', { alpha: false })
-	g.drawImage(from, 0, 0, SW, SH)
+	const g = smallCanvas()
+	g.drawImage(from, 0, 0)
 	if (blur) {
 		// Encima de la nítida: solo, el desenfoque se mezclaría con negro en los bordes
 		g.filter = `blur(${blur}px)`
-		g.drawImage(from, 0, 0, SW, SH)
+		g.drawImage(from, 0, 0)
 	}
 	g.filter = 'none'
 	g.fillStyle = 'rgba(255,255,255,.18)'
 	g.fillRect(0, 0, SW, SH)
 	const img = new Image()
-	img.src = c.toDataURL()
+	img.src = g.canvas.toDataURL()
 	// Decodificada de antemano, para que el botón no parpadee al cambiar
 	await img.decode().catch(() => {})
 	return img
 }
 
-function load(ref) {
-	return new Promise((done, fail) => {
-		const img = new Image()
-		img.crossOrigin = 'anonymous'
-		img.onerror = fail
-		img.onload = async () => {
-			const sharp = canvas(W, H)
-			const g = sharp.getContext('2d', { alpha: false })
-			cover(g, img, W, H)
-			shade(g, 0, 0, W * .85, 0, .88)
-			shade(g, 0, H, 0, H * .3, .95)
-			// Arriba, para que se lean las pestañas. El brillo se mide en chico: leer el lienzo grande es lento
-			const small = canvas(SW, SH).getContext('2d', { alpha: false })
-			small.imageSmoothingQuality = 'high'
-			cover(small, img, SW, SH)
-			shade(g, 0, 0, 0, H * .26, topShade(small.getImageData(38, 3, 116, 10).data))
+/** Deja pasar un cuadro. Con la app oculta no hay cuadros: sigue igual. */
+const frame = () => new Promise(done => {
+	const timer = setTimeout(done, 100)
+	requestAnimationFrame(() => { clearTimeout(timer); setTimeout(done, 0) })
+})
 
-			const soft = canvas(SW, SH)
-			const s = soft.getContext('2d', { alpha: false })
-			s.filter = 'blur(9px) brightness(42%)'
-			// Un poco más grande que el lienzo, para que el desenfoque no oscurezca los bordes
-			s.translate(-20, -11)
-			cover(s, img, SW + 40, SH + 22)
+/**
+ * Prepara un fondo sin trabar la animación: la imagen se decodifica y se achica fuera del hilo principal, y el resto
+ * va repartido en varios cuadros. Null si mientras tanto dejó de hacer falta.
+ */
+async function load(ref, wanted) {
+	const response = await fetch(image(ref, W, H))
+	if (!response.ok) throw new Error(`Fondo: ${response.status}`)
+	const blob = await response.blob()
+	if (!wanted()) return null
+	const [full, tiny] = await Promise.all([createImageBitmap(blob), createImageBitmap(blob, { resizeWidth: SW + 40, resizeQuality: 'medium' })])
+	try {
+		await frame()
+		if (!wanted()) return null
+		const small = smallCanvas()
+		cover(small, tiny, SW, SH)
+		const top = topShade(small.getImageData(38, 3, 116, 10).data)
+		shades(small, top)
 
-			const [glass, softGlass] = await Promise.all([pane(sharp, 5), pane(soft, 0)])
-			done({ sharp, soft, glass, softGlass })
-		}
-		img.src = image(ref, W, H)
-	})
+		await frame()
+		if (!wanted()) return null
+		const sharp = canvas(W, H)
+		const g = sharp.getContext('2d', { alpha: false })
+		cover(g, full, W, H)
+		shades(g, top)
+
+		await frame()
+		const s = smallCanvas()
+		s.filter = 'blur(9px) brightness(42%)'
+		// Un poco más grande que el lienzo, para que el desenfoque no oscurezca los bordes
+		s.translate(-20, -11)
+		cover(s, tiny, SW + 40, SH + 22)
+
+		await frame()
+		const glass = await pane(small.canvas, 5)
+		await frame()
+		return { sharp, soft: s.canvas, glass, softGlass: await pane(s.canvas, 0) }
+	} finally {
+		full.close()
+		tiny.close()
+	}
 }
