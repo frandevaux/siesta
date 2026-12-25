@@ -105,6 +105,7 @@ export class HomePage extends Page {
 	}
 
 	show(home) {
+		this.host.showVideos(home.videos)
 		this.sync()
 		this.header.resize(HEIGHTS[home.rows.length ? home.rows[0].style : 'landscape'])
 		this.setRows(home.rows)
@@ -173,7 +174,8 @@ export class HomePage extends Page {
 		const plain = (label, action) => ({ label, plain: true, action })
 		host.choose(item.name, [
 			plain(t('shuffle'), () => host.play(item, { shuffle: true })),
-			plain(t('view_details'), () => host.open(item)),
+			// Una biblioteca entera no tiene ficha
+			...(item.type === 'CollectionFolder' ? [] : [plain(t('view_details'), () => host.open(item))]),
 			plain(t('remove_from_row'), () => { removeMix(item.id); host.changed() }),
 		])
 	}

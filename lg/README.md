@@ -92,6 +92,7 @@ The `e2e` tests use the Chrome installed on your computer.
 | `npm run e2e:player` | Player, against a simulated server (needs ffmpeg) |
 | `npm run e2e:seasons` | Single seasons in recent additions, and jumping between seasons |
 | `npm run e2e:home` | Password sign-in, Home carousel, buttons and cards (needs ffmpeg) |
+| `npm run e2e:videos` | Tab for concerts and other videos |
 | `npm run e2e:languages` | Subtitle language and manually chosen tracks (needs ffmpeg) |
 | `npm run e2e:subtitles` | That nothing covers the subtitles (needs ffmpeg) |
 | `npm run e2e:ambient` | Shuffles, sleep timer and subtitle sync (needs ffmpeg) |

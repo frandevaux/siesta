@@ -92,6 +92,7 @@ Las `e2e` usan el Chrome instalado en la computadora.
 | `npm run e2e:player` | Reproductor, contra un servidor simulado (necesita ffmpeg) |
 | `npm run e2e:seasons` | Temporadas sueltas de Novedades y salto entre temporadas |
 | `npm run e2e:home` | Ingreso con contraseña, carrusel de Inicio, botones y tarjetas (necesita ffmpeg) |
+| `npm run e2e:videos` | Pestaña de recitales y otros videos |
 | `npm run e2e:languages` | Idioma de los subtítulos y pistas elegidas a mano (necesita ffmpeg) |
 | `npm run e2e:subtitles` | Que nada tape los subtítulos (necesita ffmpeg) |
 | `npm run e2e:ambient` | Mezclas, temporizador y sincronización de subtítulos (necesita ffmpeg) |

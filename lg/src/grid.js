@@ -1,19 +1,22 @@
 import * as api from './api.js'
 import { appear, el, focus, focused, glaze, hasFocus, move, pill, step, still, toast } from './dom.js'
-import { sameItems } from './models.js'
+import { sameItems, VIDEOS } from './models.js'
 import { card, SIDE, SPECS } from './rows.js'
 import { t } from './texts.js'
 
 const COLUMNS = 6
 const STEP_X = SPECS.poster.w + SPECS.poster.gap
-const STEP_Y = SPECS.poster.height + 16
 
-/** Biblioteca completa de un tipo, en grilla de pósters. Solo existen en el DOM las filas cercanas. */
+/** Biblioteca completa, en grilla de pósters. Solo existen en el DOM las filas cercanas. */
 export class GridPage {
-	constructor(host, type) {
+	/** library: { types, parent, name }, como en api.library. */
+	constructor(host, library) {
 		this.host = host
-		this.type = type
-		this.filterable = type !== 'BoxSet'
+		this.library = library
+		this.filterable = library.types !== 'BoxSet'
+		this.videos = library.types === VIDEOS
+		// Los videos llevan el nombre siempre a la vista, en dos renglones
+		this.stepY = SPECS.poster.height + (this.videos ? 56 : 16)
 		this.headroom = this.filterable ? 252 : 168
 		this.sort = api.SORTS[0]
 		this.genre = null
@@ -36,9 +39,9 @@ export class GridPage {
 
 	async refresh() {
 		const turn = this.turn = (this.turn || 0) + 1
-		if (this.filterable && !this.genres.length) api.genres(this.type).then(g => { this.genres = g }, () => {})
+		if (this.filterable && !this.genres.length) api.genres(this.library).then(g => { this.genres = g; if (this.videos && g.length && !this.dead) this.paintFilters() }, () => {})
 		try {
-			const next = await api.library(this.type, this.sort, this.genre, this.unplayed)
+			const next = await api.library(this.library, this.sort, this.genre, this.unplayed)
 			if (this.dead || turn !== this.turn) return
 			this.empty.textContent = next.length ? '' : this.genre || this.unplayed ? t('nothing_matches') : t('nothing_yet')
 			if (sameItems(next, this.items)) return
@@ -62,13 +65,17 @@ export class GridPage {
 		const at = [...filters.children].indexOf(focused())
 		filters.textContent = ''
 		const add = (text, action) => { filters.appendChild(pill(text, action)).classList.add('small') }
-		add(t('sort_button', t(this.sort.text)), () => host.choose(t('sort_by'), api.SORTS.map(s => ({
+		if (this.videos) add(t('shuffle'), () => host.shuffle(this.items, this.library.parent))
+		add(t('sort_button', t(this.sort.text)), () => host.choose(t('sort_by'), api.SORTS.filter(s => !this.videos || s.text !== 'sort_rating').map(s => ({
 			label: t(s.text), selected: s === this.sort, action: () => { this.sort = s; this.refilter() },
 		}))))
-		add(this.genre || t('genre'), () => host.choose(t('genre'), [null, ...this.genres].map(g => ({
+		const genre = () => add(this.genre || t('genre'), () => host.choose(t('genre'), [null, ...this.genres].map(g => ({
 			label: g || t('all_genres'), selected: g === this.genre, action: () => { this.genre = g; this.refilter() },
 		}))))
+		if (!this.videos) genre()
 		add(`${this.unplayed ? '✓  ' : ''}${t('unwatched')}`, () => { this.unplayed = !this.unplayed; this.refilter() })
+		// Los videos no suelen tener género. Va al final porque aparece cuando se sabe
+		if (this.videos && this.genres.length) genre()
 		if (at >= 0) focus(filters.children[at])
 		glaze(filters, this.y)
 	}
@@ -87,9 +94,9 @@ export class GridPage {
 	targetFor(i) {
 		const row = Math.floor(i / COLUMNS)
 		const rows = Math.ceil(this.items.length / COLUMNS)
-		const max = Math.max(0, this.headroom + rows * STEP_Y + 40 - 1080)
+		const max = Math.max(0, this.headroom + rows * this.stepY + 40 - 1080)
 		// La primera fila deja ver las pestañas; en las demás queda asomada la anterior
-		return row === 0 ? 0 : Math.max(0, Math.min(max, row * STEP_Y + this.headroom - 220))
+		return row === 0 ? 0 : Math.max(0, Math.min(max, row * this.stepY + this.headroom - 220))
 	}
 
 	scrollTo(y) {
@@ -102,7 +109,7 @@ export class GridPage {
 	}
 
 	render() {
-		const top = Math.floor((this.y - this.headroom) / STEP_Y)
+		const top = Math.floor((this.y - this.headroom) / this.stepY)
 		const from = Math.max(0, (top - 1) * COLUMNS)
 		const to = Math.min(this.items.length, (top + 5) * COLUMNS)
 		const keep = 2 * COLUMNS
@@ -111,9 +118,9 @@ export class GridPage {
 		for (let i = from; i < to; i++) {
 			if (this.cards.has(i)) continue
 			const item = this.items[i]
-			const c = card(item, 'poster')
+			const c = card(item, 'poster', this.videos)
 			c.style.left = `${(i % COLUMNS) * STEP_X}px`
-			c.style.top = `${Math.floor(i / COLUMNS) * STEP_Y}px`
+			c.style.top = `${Math.floor(i / COLUMNS) * this.stepY}px`
 			c.onpick = () => this.host.open(item)
 			c.onpoint = () => { this.selected = i; focus(c) }
 			this.cards.set(i, c)

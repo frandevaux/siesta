@@ -4,6 +4,19 @@ export const TICKS_PER_MS = 10000
 
 const ref = (itemId, type, tag) => (itemId && tag ? { itemId, type, tag } : null)
 
+/** Videos que no son películas ni episodios. */
+export const VIDEOS = 'Video,MusicVideo'
+
+/** Pestaña para las bibliotecas de videos ({ id, name }): una lleva su propio nombre; si hay varias, van juntas. */
+export const videoTab = libraries => (!libraries || !libraries.length ? null
+	: libraries.length === 1 ? { types: VIDEOS, parent: libraries[0].id, name: libraries[0].name } : { types: VIDEOS, name: t('videos') })
+
+/** "Artista - Evento" en dos renglones; sin guion, todo en el primero. */
+export function twoLines(name) {
+	const at = name.indexOf(' - ')
+	return at > 0 ? [name.slice(0, at).trim(), name.slice(at + 3).trim()] : [name, '']
+}
+
 export function parseItem(o) {
 	const id = o.Id
 	const tags = o.ImageTags || {}
@@ -37,6 +50,8 @@ export function parseItem(o) {
 		chapters: (o.Chapters || []).map((c, i) => ({ name: c.Name || t('chapter_n', i + 1), startMs: (c.StartPositionTicks || 0) / TICKS_PER_MS })),
 	}
 	it.isEpisode = it.type === 'Episode'
+	// Recitales, videos caseros y musicales: su imagen no suele traer el nombre, como sí el póster de una película
+	it.isVideo = VIDEOS.split(',').includes(it.type)
 	it.episodeCode = it.season != null && it.episode != null ? t('episode_code', it.season, it.episode) : null
 	const seriesPoster = ref(it.seriesId, 'Primary', o.SeriesPrimaryImageTag)
 	it.poster = it.isEpisode ? seriesPoster || it.primary : it.primary || seriesPoster

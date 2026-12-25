@@ -24,6 +24,7 @@ import coil3.toBitmap
 import tv.siesta.app
 import tv.siesta.data.Item
 import tv.siesta.data.RowStyle
+import tv.siesta.data.twoLines
 
 /** Medidas (px) y pinceles compartidos por todas las tarjetas de un estilo. */
 class CardSpec private constructor(c: Context, val style: RowStyle) {
@@ -68,7 +69,7 @@ class CardSpec private constructor(c: Context, val style: RowStyle) {
 }
 
 /** Una tarjeta completa en una sola View: imagen, avance, visto y textos se dibujan en el mismo canvas. */
-class Card(context: Context, private val spec: CardSpec) : View(context) {
+class Card(context: Context, private val spec: CardSpec, private val twoLines: Boolean = false) : View(context) {
 	var item: Item? = null
 		private set
 	private var bitmap: Bitmap? = null
@@ -116,7 +117,8 @@ class Card(context: Context, private val spec: CardSpec) : View(context) {
 				}
 			}
 			RowStyle.PERSON -> { line1 = cut(item.name, spec.title); line2 = cut(item.role.orEmpty(), spec.sub) }
-			else -> line1 = cut(item.label, spec.title)
+			else -> if (twoLines && item.isVideo) twoLines(item.name).let { (a, b) -> line1 = cut(a, spec.title); line2 = cut(b, spec.sub) }
+				else line1 = cut(item.label, spec.title)
 		}
 		initials = item.name.split(' ').filter { it.isNotEmpty() }.let { p -> listOfNotNull(p.firstOrNull(), p.drop(1).lastOrNull()) }.joinToString("") { it.take(1) }
 		contentDescription = listOf(line1, line2).filter { it.isNotEmpty() }.joinToString(", ")
@@ -187,7 +189,10 @@ class Card(context: Context, private val spec: CardSpec) : View(context) {
 		val y = h + h * spec.growth / 2 * focus
 		when (spec.style) {
 			RowStyle.SEASON -> Unit
-			RowStyle.POSTER -> if (focus > .02f) drawCentered(canvas, line1, y + dp(18f), spec.title, focus)
+			RowStyle.POSTER -> if (item.isVideo) {
+				drawCentered(canvas, line1, y + dp(18f), spec.title, 1f)
+				drawCentered(canvas, line2, y + dp(34f), spec.sub, 1f)
+			} else if (focus > .02f) drawCentered(canvas, line1, y + dp(18f), spec.title, focus)
 			RowStyle.PERSON -> {
 				drawCentered(canvas, line1, y + dp(18f), spec.title, 1f)
 				drawCentered(canvas, line2, y + dp(34f), spec.sub, 1f)

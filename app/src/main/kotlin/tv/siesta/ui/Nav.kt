@@ -9,35 +9,53 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 
+enum class Tab { HOME, MOVIES, SHOWS, VIDEOS, COLLECTIONS, SEARCH, SETTINGS }
+
 /** Pestañas sueltas sobre el fondo, que ya viene sombreado ahí. Al pasar por una se abre, sin tener que apretar OK. */
-class Nav(context: Context, names: List<String>, private val onSelect: (Int) -> Unit, private val onEnter: () -> Unit) : LinearLayout(context) {
+class Nav(context: Context, private val onSelect: (Tab) -> Unit, private val onEnter: () -> Unit) : LinearLayout(context) {
 	var selected = 0
 		private set
 	private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-	private val pick = Runnable { onSelect(selected) }
+	private var tabs = emptyList<Tab>()
+	private val pick = Runnable { onSelect(tabs[selected]) }
 
 	init {
 		// Android enfoca lo primero que encuentra: sin esto la app arrancaría en las pestañas y no en el contenido
 		descendantFocusability = FOCUS_BLOCK_DESCENDANTS
 		setPadding(dp(4), dp(4), dp(4), dp(4))
 		setWillNotDraw(false)
-		for ((i, name) in names.withIndex()) addView(context.label(14f, Fonts.semibold).apply {
-			text = name
-			gravity = Gravity.CENTER
-			setPadding(dp(18), 0, dp(18), 0)
-			background = GradientDrawable().apply { cornerRadius = 999f }
-			isFocusable = true
-			isFocusableInTouchMode = true
-			setOnFocusChangeListener { _, _ -> paint() }
-			setOnClickListener { if (selected != i) select(i); flush(); onEnter() }
-		}, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
+	}
+
+	/** Cambia solo lo que haga falta: la pestaña enfocada sigue siendo la misma, aunque aparezca otra antes. */
+	fun setTabs(names: Map<Tab, String>) {
+		val now = tabs.getOrNull(selected)
+		for (i in tabs.indices.reversed()) if (tabs[i] !in names) removeViewAt(i)
+		val kept = tabs.filter { it in names }
+		names.entries.forEachIndexed { i, (tab, name) ->
+			if (tab !in kept) addView(tab(), i, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
+			(getChildAt(i) as TextView).text = name
+		}
+		tabs = names.keys.toList()
+		selected = tabs.indexOf(now).coerceAtLeast(0)
 		paint()
+		if (now != null && now !in names) onSelect(tabs[0])
+	}
+
+	private fun tab() = context.label(14f, Fonts.semibold).apply {
+		gravity = Gravity.CENTER
+		maxWidth = dp(180) // el nombre de una biblioteca puede ser cualquiera
+		setPadding(dp(18), 0, dp(18), 0)
+		background = GradientDrawable().apply { cornerRadius = 999f }
+		isFocusable = true
+		isFocusableInTouchMode = true
+		setOnFocusChangeListener { _, _ -> paint() }
+		setOnClickListener { v -> indexOfChild(v).let { if (selected != it) select(it) }; flush(); onEnter() }
 	}
 
 	override fun hasOverlappingRendering() = false
 
 	override fun onDraw(canvas: Canvas) {
-		val tab = getChildAt(selected)
+		val tab = getChildAt(selected) ?: return
 		if (tab.isFocused) return
 		val x = (tab.left + tab.right) / 2f
 		val y = tab.bottom - dp(2f)
@@ -64,7 +82,7 @@ class Nav(context: Context, names: List<String>, private val onSelect: (Int) -> 
 	}
 
 	/** Abre ya mismo la pestaña elegida, si estaba esperando. */
-	fun flush() { if (handler?.hasCallbacks(pick) == true) { removeCallbacks(pick); onSelect(selected) } }
+	fun flush() { if (handler?.hasCallbacks(pick) == true) { removeCallbacks(pick); pick.run() } }
 	fun focusTab(): Boolean {
 		descendantFocusability = FOCUS_AFTER_DESCENDANTS
 		return getChildAt(selected).requestFocus()

@@ -27,8 +27,9 @@ There is also an [LG TV version](lg/README.md), which is **experimental**: it ha
 This is what it does on Google TV and Android TV. The LG version has [some differences](lg/README.md#differences-from-google-tv).
 
 - **Home** with what you are watching, recent additions, favorites and collections, plus a carousel that suggests different titles each time you open the app, with the critics' score if your server has it. There are tabs for movies, shows, collections and search, with filters by genre and unwatched.
+- **Concerts and other videos**: a home video or music video library gets its own tab, named as in your server, with a button to shuffle it all. If you have several, they share a *Videos* tab.
 - **Google TV row** with what you left halfway and what was added recently, without opening the app.
-- **Shuffle**: plays a series or collection in random order, endlessly, as background TV. It uses no subtitles and leaves your watched status and progress alone.
+- **Shuffle**: plays a series, collection or video library in random order, endlessly, as background TV. It uses no subtitles and leaves your watched status and progress alone.
 - **Sleep timer**: stops at the end of the video or after 30, 60 or 90 minutes. If you allow it, it also turns the TV off.
 - **Direct play** whenever possible. If that fails, it asks the server to remux the file and, as a last resort, to transcode it. In direct play the app draws text, ASS and PGS subtitles itself, so turning them on does not force a transcode.
 - **In the player**: a default subtitle language (Latin American and European Spanish are separate options), subtitle size and sync, audio track selection, chapters, thumbnails while seeking, intro skipping, speed, quality and display refresh rate matching.

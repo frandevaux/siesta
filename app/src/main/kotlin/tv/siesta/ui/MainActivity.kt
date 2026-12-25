@@ -22,7 +22,9 @@ import kotlinx.coroutines.launch
 import tv.siesta.app
 import tv.siesta.data.DeviceProfile
 import tv.siesta.data.Item
+import tv.siesta.data.Library
 import tv.siesta.data.TvHome
+import tv.siesta.data.VIDEOS
 import tv.siesta.data.reshuffle
 import tv.siesta.player.PlayerActivity
 
@@ -37,6 +39,7 @@ class MainActivity : Activity() {
 	private var starting: Job? = null
 	private var reported = false
 	private var home: HomePage? = null
+	private var videos: Library? = null
 
 	override fun onCreate(state: Bundle?) {
 		super.onCreate(state)
@@ -45,7 +48,8 @@ class MainActivity : Activity() {
 		window.setBackgroundDrawable(null)
 		backdrop = Backdrop(this, scope)
 		root = FrameLayout(this).apply { clipChildren = false; addView(backdrop) }
-		nav = Nav(this, TABS.map { tr(it) }, ::showTab, { pages.lastOrNull()?.focusContent() })
+		nav = Nav(this, ::showTab) { pages.lastOrNull()?.focusContent() }
+		showVideos(null)
 		nav.visibility = View.GONE
 		root.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(20) })
 		setContentView(root)
@@ -137,6 +141,7 @@ class MainActivity : Activity() {
 		home = null
 		pages.clear()
 		nav.reset()
+		showVideos(null)
 		nav.visibility = View.GONE
 		backdrop.show(null, false)
 		showLogin()
@@ -150,15 +155,32 @@ class MainActivity : Activity() {
 		if (pages.size == 1 && pages[0] === page) nav.fade(y / dp(24f))
 	}
 
-	private fun showTab(i: Int) {
+	/** La pestaña de videos existe solo si el servidor tiene una biblioteca de ese tipo. */
+	fun showVideos(library: Library?) {
+		videos = library
+		nav.setTabs(buildMap {
+			put(Tab.HOME, tr(R.string.tab_home))
+			put(Tab.MOVIES, tr(R.string.movies))
+			put(Tab.SHOWS, tr(R.string.shows))
+			if (library != null) put(Tab.VIDEOS, library.name)
+			put(Tab.COLLECTIONS, tr(R.string.collections))
+			put(Tab.SEARCH, tr(R.string.tab_search))
+			put(Tab.SETTINGS, tr(R.string.tab_settings))
+		})
+	}
+
+	private fun showTab(tab: Tab) {
 		if (pages.size != 1) return
 		val old = pages[0]
 		// Inicio queda armado para volver al instante; las grillas se liberan
-		val page: Screen = when (i) {
-			0 -> home ?: return
-			4 -> SearchPage(this)
-			5 -> SettingsPage(this)
-			else -> GridPage(this, TYPES[i - 1])
+		val page: Screen = when (tab) {
+			Tab.HOME -> home ?: return
+			Tab.MOVIES -> GridPage(this, Library("Movie"))
+			Tab.SHOWS -> GridPage(this, Library("Series"))
+			Tab.VIDEOS -> GridPage(this, videos ?: return)
+			Tab.COLLECTIONS -> GridPage(this, Library("BoxSet"))
+			Tab.SEARCH -> SearchPage(this)
+			Tab.SETTINGS -> SettingsPage(this)
 		}
 		if (page === old) return
 		old.leave()
@@ -179,21 +201,29 @@ class MainActivity : Activity() {
 
 	fun open(item: Item) = push(DetailPage(this, item))
 
-	fun play(item: Item, fromStart: Boolean = false, shuffle: Boolean = false) {
+	/** Mezcla esos títulos; [mix] es la biblioteca o colección que queda a mano en Inicio. */
+	fun shuffle(items: List<Item>, mix: String?) = start(mix, shuffle = true) { items }
+
+	fun play(item: Item, fromStart: Boolean = false, shuffle: Boolean = false) = start(item.id, fromStart, shuffle) {
+		when (item.type) {
+			"Series" -> if (shuffle) app.api.shufflable(item.id) else listOfNotNull(app.api.nextUp(item.id) ?: app.api.episodes(item.id).firstOrNull())
+			"BoxSet", "Season" -> app.api.playable(item.id)
+			"CollectionFolder" -> app.api.library(Library(VIDEOS, item.id))
+			else -> listOf(item)
+		}
+	}
+
+	private fun start(mix: String?, fromStart: Boolean = false, shuffle: Boolean = false, titles: suspend () -> List<Item>) {
 		if (starting?.isActive == true) return
 		starting = scope.launch {
 			try {
-				val queue = when (item.type) {
-					"Series" -> if (shuffle) app.api.shufflable(item.id) else listOfNotNull(app.api.nextUp(item.id) ?: app.api.episodes(item.id).firstOrNull())
-					"BoxSet", "Season" -> app.api.playable(item.id)
-					else -> listOf(item)
-				}.let { if (shuffle) reshuffle(it) else it }
+				val queue = titles().let { if (shuffle) reshuffle(it) else it }
 				val first = queue.firstOrNull() ?: return@launch Toast.makeText(this@MainActivity, tr(R.string.nothing_to_play), Toast.LENGTH_SHORT).show()
 				startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
 					.putExtra(PlayerActivity.IDS, queue.map { it.id }.toTypedArray())
 					.putExtra(PlayerActivity.AMBIENT, shuffle)
 					.putExtra(PlayerActivity.START, if (fromStart || shuffle || queue.size > 1) 0L else first.positionMs))
-				if (shuffle) { app.prefs.addMix(item.id); app.changed() }
+				if (shuffle && mix != null) { app.prefs.addMix(mix); app.changed() }
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
 				Toast.makeText(this@MainActivity, tr(R.string.play_failed_why, e.message.orEmpty()), Toast.LENGTH_LONG).show()
 			}
@@ -254,8 +284,6 @@ class MainActivity : Activity() {
 	companion object {
 		const val PLAY = "play"
 		const val OPEN = "open"
-		private val TABS = listOf(R.string.tab_home, R.string.movies, R.string.shows, R.string.collections, R.string.tab_search, R.string.tab_settings)
-		private val TYPES = listOf("Movie", "Series", "BoxSet")
 	}
 
 	override fun onTrimMemory(level: Int) {

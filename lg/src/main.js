@@ -3,7 +3,7 @@ import { Backdrop } from './backdrop.js'
 import { el, focus, focused, hasFocus, Panel, step, toast } from './dom.js'
 import { GridPage } from './grid.js'
 import { Login } from './login.js'
-import { reshuffle } from './models.js'
+import { reshuffle, VIDEOS } from './models.js'
 import { DetailPage, HomePage, SearchPage } from './pages.js'
 import { Player } from './player.js'
 import { addMix, session } from './prefs.js'
@@ -11,8 +11,16 @@ import { SettingsPage } from './settings.js'
 import { language, t } from './texts.js'
 import { detect, leaveApp, tv } from './tv.js'
 
-const TABS = ['tab_home', 'movies', 'shows', 'collections', 'tab_search', 'tab_settings']
-const TYPES = [null, 'Movie', 'Series', 'BoxSet']
+/** Pestañas, con lo que abre cada una. La de videos existe solo si el servidor tiene una biblioteca de ese tipo. */
+const TABS = {
+	'tab_home': () => host.home,
+	'movies': () => new GridPage(host, { types: 'Movie' }),
+	'shows': () => new GridPage(host, { types: 'Series' }),
+	'videos': () => new GridPage(host, host.videos),
+	'collections': () => new GridPage(host, { types: 'BoxSet' }),
+	'tab_search': () => new SearchPage(host),
+	'tab_settings': () => new SettingsPage(host),
+}
 
 document.documentElement.lang = language
 const root = document.getElementById('root')
@@ -22,12 +30,33 @@ class Nav {
 	constructor() {
 		this.el = el('nav')
 		this.selected = 0
-		TABS.forEach((name, i) => {
-			const tab = el('tab f', this.el, t(name))
-			tab.onpick = () => { this.select(i); this.flush(); host.top.focusContent() }
-			tab.onpoint = () => focus(tab) // señalar no abre: hay que hacer clic
-		})
+		this.tabs = Object.keys(TABS).filter(n => n !== 'videos')
+		for (const name of this.tabs) this.add(name, t(name))
 		this.paint()
+	}
+	add(name, text, before = null) {
+		const tab = this.el.insertBefore(el('tab f', null, text), before)
+		tab.onpick = () => { this.select(this.tabs.indexOf(name)); this.flush(); host.top.focusContent() }
+		tab.onpoint = () => focus(tab) // señalar no abre: hay que hacer clic
+	}
+	/** Pone, renombra o saca la pestaña de videos, sin cambiar la que está abierta ni el foco. */
+	setVideos(name) {
+		const { tabs } = this
+		const now = tabs[this.selected]
+		const at = tabs.indexOf('videos')
+		if (name && at >= 0) { this.el.children[at].textContent = name; return }
+		if (!name && at < 0) return
+		if (name) {
+			const i = tabs.indexOf('collections')
+			this.add('videos', name, this.el.children[i])
+			tabs.splice(i, 0, 'videos')
+		} else {
+			this.el.children[at].remove()
+			tabs.splice(at, 1)
+		}
+		this.selected = Math.max(0, tabs.indexOf(now))
+		this.paint()
+		if (now === 'videos') host.showTab(tabs[0])
 	}
 	paint() { [...this.el.children].forEach((t, i) => t.classList.toggle('now', i === this.selected)) }
 	select(i) {
@@ -39,11 +68,11 @@ class Nav {
 		this.timer = setTimeout(() => this.flush(), 180)
 	}
 	/** Abre ya mismo la pestaña elegida, si estaba esperando. */
-	flush() { if (this.timer) { clearTimeout(this.timer); this.timer = 0; host.showTab(this.selected) } }
+	flush() { if (this.timer) { clearTimeout(this.timer); this.timer = 0; host.showTab(this.tabs[this.selected]) } }
 	focus() { focus(this.el.children[this.selected]) }
 	key(k) {
 		if (k === 'down') { this.flush(); host.top.focusContent() }
-		else if (k !== 'up') { const n = this.selected + (k === 'left' ? -1 : 1); if (TABS[n]) this.select(n) }
+		else if (k !== 'up') { const n = this.selected + (k === 'left' ? -1 : 1); if (this.tabs[n]) this.select(n) }
 	}
 	reset() { clearTimeout(this.timer); this.timer = 0; this.selected = 0; this.paint() }
 }
@@ -80,6 +109,7 @@ const host = {
 		this.home = null
 		this.pages = []
 		this.nav.reset()
+		this.showVideos(null)
 		this.backdrop.show(null, false)
 		this.showLogin()
 	},
@@ -99,11 +129,12 @@ const host = {
 		this.nav.el.style.display = this.pages.length === 1 ? '' : 'none'
 		this.top.enter(true, true)
 	},
-	showTab(i) {
+	showVideos(library) { this.videos = library; this.nav.setVideos(library && library.name) },
+	showTab(name) {
 		if (this.pages.length !== 1) return
 		const old = this.pages[0]
 		// Inicio queda armado para volver al instante; las grillas se liberan
-		const page = i === 0 ? this.home : i === 4 ? new SearchPage(this) : i === 5 ? new SettingsPage(this) : new GridPage(this, TYPES[i])
+		const page = TABS[name]()
 		if (page === old) return
 		old.leave()
 		if (old !== this.home) { old.destroy(); old.el.remove() }
@@ -117,14 +148,23 @@ const host = {
 
 	open(item) { this.push(new DetailPage(this, item)) },
 
-	async play(item, { fromStart, shuffle } = {}) {
+	/** Mezcla esos títulos; mix es la biblioteca o colección que queda a mano en Inicio. */
+	shuffle(items, mix) { return this.start(async () => items, { shuffle: true, mix }) },
+
+	play(item, { fromStart, shuffle } = {}) {
+		return this.start(async () => {
+			if (item.type === 'Series') return shuffle ? api.shufflable(item.id) : [(await api.nextUp(item.id)) || (await api.episodes(item.id))[0]].filter(Boolean)
+			if (item.type === 'BoxSet' || item.type === 'Season') return api.playable(item.id)
+			if (item.type === 'CollectionFolder') return api.library({ types: VIDEOS, parent: item.id })
+			return [item]
+		}, { fromStart, shuffle, mix: item.id })
+	},
+
+	async start(titles, { fromStart, shuffle, mix }) {
 		if (this.starting) return
 		this.starting = true
 		try {
-			let queue
-			if (item.type === 'Series') queue = shuffle ? await api.shufflable(item.id) : [(await api.nextUp(item.id)) || (await api.episodes(item.id))[0]].filter(Boolean)
-			else if (item.type === 'BoxSet' || item.type === 'Season') queue = await api.playable(item.id)
-			else queue = [item]
+			let queue = await titles()
 			if (shuffle) queue = reshuffle(queue)
 			if (!queue.length) return toast(t('nothing_to_play'))
 			if (this.player || this.login || document.hidden) return
@@ -135,7 +175,7 @@ const host = {
 				startMs: fromStart || shuffle || queue.length > 1 ? 0 : queue[0].positionMs,
 				close: () => this.closePlayer(), changed: () => this.changed(),
 			})
-			if (shuffle) { addMix(item.id); this.changed() }
+			if (shuffle && mix) { addMix(mix); this.changed() }
 		} catch (e) { toast(t('play_failed_why', e.message)) } finally { this.starting = false }
 	},
 	closePlayer() {

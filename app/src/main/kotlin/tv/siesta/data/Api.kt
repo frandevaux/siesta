@@ -33,7 +33,23 @@ enum class Sort(val key: String, @StringRes private val text: Int) {
 
 enum class RowStyle { LANDSCAPE, POSTER, EPISODE, PERSON, SEASON }
 data class Row(val title: String, val style: RowStyle, val items: List<Item>, val start: Int = 0, val mix: Boolean = false)
-data class Home(val rows: List<Row>, val upNext: List<Item>, val recent: List<Item>)
+data class Home(val rows: List<Row>, val upNext: List<Item>, val recent: List<Item>, val videos: Library? = null)
+
+/** Videos que no son películas ni episodios: recitales, videos caseros, videos musicales. */
+const val VIDEOS = "Video,MusicVideo"
+
+/** Lo que muestra una grilla: todos los títulos de esos [types] o, con [parent], solo los de esa biblioteca. */
+data class Library(val types: String, val parent: String? = null, val name: String = "")
+
+private val VIDEO_LIBRARIES = setOf("homevideos", "musicvideos")
+
+/** Pestaña para las bibliotecas de videos, por id y nombre: una lleva su propio nombre; si hay varias, van juntas. */
+fun videoTab(views: List<Pair<String, String>>): Library? = when (views.size) {
+	0 -> null
+	1 -> Library(VIDEOS, views[0].first, views[0].second)
+	else -> Library(VIDEOS, null, tr(R.string.videos))
+}
+
 /** De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado. */
 enum class Mode { DIRECT, REMUX, TRANSCODE }
 
@@ -129,11 +145,13 @@ class Api(private val session: Session, private val cache: File) {
 		val resume = async { get("/UserItems/Resume", "userId" to user, "limit" to 12, "mediaTypes" to "Video", *cardParams) }
 		val next = async { get("/Shows/NextUp", "userId" to user, "limit" to 12, "enableResumable" to false, *cardParams) }
 		val views = JSONObject(get("/UserViews", "userId" to user)).optJSONArray("Items").objects()
-			.filter { it.optString("CollectionType") in setOf("movies", "tvshows") }
+			.filter { it.optString("CollectionType") in setOf("movies", "tvshows") + VIDEO_LIBRARIES }
+		fun videos(v: JSONObject) = v.optString("CollectionType") in VIDEO_LIBRARIES
 		val latest = views.map { v ->
 			async {
 				JSONObject().put("name", v.optString("Name")).put("items", JSONArray(get(
 					"/Items/Latest", "userId" to user, "parentId" to v.getString("Id"), "limit" to 18,
+					"includeItemTypes" to if (videos(v)) VIDEOS else null, // sin esto pueden venir fotos y carpetas
 					*cardParams.copyOfRange(0, 2),
 				)))
 			}
@@ -143,7 +161,7 @@ class Api(private val session: Session, private val cache: File) {
 				"sortBy" to "SortName", "limit" to 30, *cardParams)
 		}
 		val favorites = async {
-			get("/Items", "userId" to user, "includeItemTypes" to "Movie,Series", "recursive" to true, "filters" to "IsFavorite",
+			get("/Items", "userId" to user, "includeItemTypes" to "Movie,Series,$VIDEOS", "recursive" to true, "filters" to "IsFavorite",
 				"sortBy" to "SortName", "limit" to 40, *cardParams)
 		}
 		// Todas las bibliotecas juntas, para el inicio de la tele: por separado no se sabe cuál es más nuevo
@@ -161,6 +179,7 @@ class Api(private val session: Session, private val cache: File) {
 			.put("resume", JSONObject(resume.await()).optJSONArray("Items"))
 			.put("next", JSONObject(next.await()).optJSONArray("Items"))
 			.put("latest", JSONArray(latest))
+			.put("videos", JSONArray(views.filter(::videos).map { JSONObject().put("id", it.getString("Id")).put("name", it.optString("Name")) }))
 			.put("sets", JSONObject(sets.await()).optJSONArray("Items"))
 			.toString()
 	}
@@ -179,11 +198,14 @@ class Api(private val session: Session, private val cache: File) {
 			add(Row(tr(R.string.favorites), RowStyle.POSTER, parseItems(o.optJSONArray("fav"))))
 			add(Row(tr(R.string.collections), RowStyle.POSTER, parseItems(o.optJSONArray("sets"))))
 		}.filter { it.items.isNotEmpty() }
-		return Home(rows, upNext, parseItems(o.optJSONArray("recent")))
+		videos = videoTab(o.optJSONArray("videos").objects().map { it.getString("id") to it.optString("name") })
+		return Home(rows, upNext, parseItems(o.optJSONArray("recent")), videos)
 	}
 
 	private val homeFile get() = File(cache, "home-${session.userId}.json")
 	private var lastHome: String? = null
+	/** La pestaña de videos, para nombrarlos igual en la búsqueda. */
+	@Volatile private var videos: Library? = null
 
 	/** Última versión guardada, para dibujar Inicio sin esperar a la red. */
 	suspend fun cachedHome(): Home? = withContext(Dispatchers.IO) {
@@ -235,27 +257,28 @@ class Api(private val session: Session, private val cache: File) {
 			.sortedBy { it.season == 0 } // los especiales, al final
 	}
 
-	/** Biblioteca completa de un tipo. */
-	suspend fun library(type: String, sort: Sort = Sort.NAME, genre: String? = null, unplayed: Boolean = false) = withContext(Dispatchers.IO) {
-		items("/Items", "userId" to session.userId, "includeItemTypes" to type, "recursive" to true,
+	/** Biblioteca completa. */
+	suspend fun library(lib: Library, sort: Sort = Sort.NAME, genre: String? = null, unplayed: Boolean = false) = withContext(Dispatchers.IO) {
+		items("/Items", "userId" to session.userId, "parentId" to lib.parent, "includeItemTypes" to lib.types, "recursive" to true,
 			"sortBy" to sort.key, "sortOrder" to if (sort == Sort.NAME) "Ascending" else "Descending",
 			"genres" to genre, "filters" to if (unplayed) "IsUnplayed" else null, *cardParams)
 	}
 
-	suspend fun genres(type: String): List<String> = withContext(Dispatchers.IO) {
-		items("/Genres", "userId" to session.userId, "includeItemTypes" to type, "sortBy" to "SortName").map { it.name }
+	suspend fun genres(lib: Library): List<String> = withContext(Dispatchers.IO) {
+		items("/Genres", "userId" to session.userId, "parentId" to lib.parent, "includeItemTypes" to lib.types, "sortBy" to "SortName").map { it.name }
 	}
 
 	suspend fun search(text: String): List<Row> = coroutineScope {
 		val found = async {
 			items("/Items", "userId" to session.userId, "searchTerm" to text, "recursive" to true,
-				"includeItemTypes" to "Movie,Series,BoxSet,Episode", "limit" to 80, "fields" to "Overview", *cardParams)
+				"includeItemTypes" to "Movie,Series,BoxSet,Episode,$VIDEOS", "limit" to 80, "fields" to "Overview", *cardParams)
 		}
 		val people = async { items("/Persons", "userId" to session.userId, "searchTerm" to text, "limit" to 16) }
-		fun of(type: String) = found.getCompleted().filter { it.type == type }
+		fun of(types: String) = found.getCompleted().filter { it.type in types.split(',') }
 		found.await()
 		listOf(
 			Row(tr(R.string.movies), RowStyle.POSTER, of("Movie")), Row(tr(R.string.shows), RowStyle.POSTER, of("Series")),
+			Row(videos?.name ?: tr(R.string.videos), RowStyle.POSTER, of(VIDEOS)),
 			Row(tr(R.string.collections), RowStyle.POSTER, of("BoxSet")), Row(tr(R.string.episodes), RowStyle.LANDSCAPE, of("Episode")),
 			Row(tr(R.string.people), RowStyle.PERSON, people.await().filter { it.primaryTag != null }),
 		).filter { it.items.isNotEmpty() }
@@ -284,9 +307,9 @@ class Api(private val session: Session, private val cache: File) {
 	suspend fun playable(setId: String): List<Item> = children(setId).flatMap {
 		when (it.type) {
 			"Series" -> shufflable(it.id)
-			"Movie", "Episode", "Video" -> listOf(it)
+			"Movie", "Episode", "Video", "MusicVideo" -> listOf(it)
 			else -> items("/Items", "userId" to session.userId, "parentId" to it.id, "recursive" to true,
-				"includeItemTypes" to "Movie,Episode,Video", "sortBy" to "SortName")
+				"includeItemTypes" to "Movie,Episode,$VIDEOS", "sortBy" to "SortName")
 		}
 	}
 

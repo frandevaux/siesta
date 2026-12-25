@@ -1,6 +1,6 @@
 import { image } from './api.js'
 import { el, focus, hasFocus, move, still } from './dom.js'
-import { progress, runtime, sameItems } from './models.js'
+import { progress, runtime, sameItems, twoLines } from './models.js'
 import { language, t } from './texts.js'
 
 export const SIDE = 96
@@ -20,7 +20,8 @@ const TITLE = 68
 
 const initials = name => { const p = name.split(' ').filter(Boolean); return [p[0], p.length > 1 && p[p.length - 1]].filter(Boolean).map(s => s[0]).join('') }
 
-export function card(item, style) {
+/** lines: los videos, con el nombre en dos renglones. */
+export function card(item, style, lines) {
 	const s = SPECS[style]
 	const e = el(`card ${style} f`)
 	if (style === 'season') { e.style.width = `${s.w}px`; el('label', e, item.name); return e }
@@ -48,7 +49,9 @@ export function card(item, style) {
 		line1 = item.episode != null ? `${item.episode}. ${item.name}` : item.name
 		body = item.overview || ''
 	} else if (style === 'person') line2 = item.role || ''
+	else if (item.isVideo && lines) [line1, line2] = twoLines(item.name)
 	else line1 = item.label
+	if (item.isVideo) e.classList.add('named')
 	const text = el('text', e)
 	el('line1', text, line1)
 	if (line2) el('line2', text, line2)

@@ -20,15 +20,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import tv.siesta.app
 import tv.siesta.data.Item
+import tv.siesta.data.Library
 import tv.siesta.data.RowStyle
 import tv.siesta.data.Sort
+import tv.siesta.data.VIDEOS
 
-/** Biblioteca completa de un tipo, en grilla de pósters. */
-class GridPage(private val host: MainActivity, private val type: String) : FrameLayout(host), Screen {
+/** Biblioteca completa, en grilla de pósters. */
+class GridPage(private val host: MainActivity, private val library: Library) : FrameLayout(host), Screen {
 	private val scope = host.scope + SupervisorJob(host.scope.coroutineContext[Job])
 	private val spec = CardSpec.of(host, RowStyle.POSTER)
-	private val rowStep = spec.height + dp(8)
-	private val filterable = type != "BoxSet"
+	private val filterable = library.types != "BoxSet"
+	private val videos = library.types == VIDEOS
+	// Los videos llevan el nombre siempre a la vista, en dos renglones
+	private val rowStep = spec.height + dp(if (videos) 28 else 8)
 	private val headroom = dp(if (filterable) 126 else 84)
 	private var sort = Sort.NAME
 	private var genre: String? = null
@@ -73,7 +77,7 @@ class GridPage(private val host: MainActivity, private val type: String) : Frame
 		init { setHasStableIds(true) }
 		override fun getItemCount() = items.size
 		override fun getItemId(position: Int) = items[position].stableId
-		override fun onCreateViewHolder(parent: ViewGroup, type: Int) = Holder(Card(context, spec).apply {
+		override fun onCreateViewHolder(parent: ViewGroup, type: Int) = Holder(Card(context, spec, twoLines = videos).apply {
 			layoutParams = GridLayoutManager.LayoutParams(spec.imageW, spec.height).apply { bottomMargin = rowStep - spec.height }
 			setOnClickListener { v -> (v as Card).item?.let(host::open) }
 		})
@@ -99,8 +103,11 @@ class GridPage(private val host: MainActivity, private val type: String) : Frame
 		loading?.cancel()
 		loading = scope.launch {
 			try {
-				val next = host.app.api.library(type, sort, genre, unplayed)
-				if (filterable && genres.isEmpty()) launch { genres = runCatching { host.app.api.genres(type) }.getOrDefault(emptyList()) }
+				val next = host.app.api.library(library, sort, genre, unplayed)
+				if (filterable && genres.isEmpty()) launch {
+					genres = runCatching { host.app.api.genres(library) }.getOrDefault(emptyList())
+					if (videos && genres.isNotEmpty()) paintFilters()
+				}
 				empty.visibility = if (next.isEmpty()) VISIBLE else GONE
 				if (next == items) return@launch
 				val first = items.isEmpty()
@@ -126,12 +133,16 @@ class GridPage(private val host: MainActivity, private val type: String) : Frame
 			Pill(host, text) { action() }.apply { textSize = 13f; setPadding(dp(16), 0, dp(16), 0) },
 			LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(10) },
 		)
-		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.map { s -> Option(s.label, s == sort) { sort = s; refilter() } }) }
-		add(genre ?: tr(R.string.genre)) {
+		if (videos) add(tr(R.string.shuffle)) { host.shuffle(items, library.parent) }
+		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.filter { !videos || it != Sort.SCORE }.map { s -> Option(s.label, s == sort) { sort = s; refilter() } }) }
+		fun genre() = add(genre ?: tr(R.string.genre)) {
 			host.choose(tr(R.string.genre), listOf(Option(tr(R.string.all_genres), genre == null) { genre = null; refilter() }) +
 				genres.map { g -> Option(g, g == genre) { genre = g; refilter() } })
 		}
+		if (!videos) genre()
 		add((if (unplayed) "✓  " else "") + tr(R.string.unwatched)) { unplayed = !unplayed; refilter() }
+		// Los videos no suelen tener género. Va al final porque aparece cuando se sabe
+		if (videos && genres.isNotEmpty()) genre()
 		if (focused != null) filters.getChildAt(focused).requestFocus()
 	}
 

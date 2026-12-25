@@ -1,6 +1,6 @@
 {
 	"name": "siesta-lg",
-	"version": "0.7.1",
+	"version": "0.8.0",
 	"private": true,
 	"license": "GPL-3.0-or-later",
 	"type": "module",
@@ -19,6 +19,7 @@
 		"e2e:seasons": "node test/seasons.mjs",
 		"e2e:english": "node test/english.mjs",
 		"e2e:home": "node test/home.mjs",
+		"e2e:videos": "node test/videos.mjs",
 		"screenshots": "node tools/capturas.mjs"
 	},
 	"devDependencies": {

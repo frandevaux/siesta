@@ -1,4 +1,4 @@
-import { inOrder, parseItem, parseItems, TICKS_PER_MS } from './models.js'
+import { inOrder, parseItem, parseItems, TICKS_PER_MS, videoTab, VIDEOS } from './models.js'
 import { mixes, session } from './prefs.js'
 import { t } from './texts.js'
 
@@ -80,24 +80,32 @@ const CARD = { ...IMAGES, enableTotalRecordCount: false }
 
 async function homeData() {
 	const list = async (path, query) => (await get(path, { ...user(), ...CARD, ...query })).Items || []
-	const latest = async () => {
-		const views = (await get('/UserViews', user())).Items.filter(v => ['movies', 'tvshows'].includes(v.CollectionType))
-		return Promise.all(views.map(async v => ({
+	const isVideos = v => ['homevideos', 'musicvideos'].includes(v.CollectionType)
+	const libraries = async () => {
+		const views = (await get('/UserViews', user())).Items.filter(v => ['movies', 'tvshows'].includes(v.CollectionType) || isVideos(v))
+		const latest = await Promise.all(views.map(async v => ({
 			name: v.Name,
-			items: await get('/Items/Latest', { ...user(), ...IMAGES, parentId: v.Id, limit: 18, fields: 'Overview,Genres' }),
+			items: await get('/Items/Latest', {
+				...user(), ...IMAGES, parentId: v.Id, limit: 18, fields: 'Overview,Genres',
+				includeItemTypes: isVideos(v) ? VIDEOS : null, // sin esto pueden venir fotos y carpetas
+			}),
 		})))
+		return { latest, videos: views.filter(isVideos).map(v => ({ id: v.Id, name: v.Name })) }
 	}
 	const ids = mixes()
-	const [resume, next, news, sets, fav, mix] = await Promise.all([
+	const [resume, next, { latest, videos }, sets, fav, mix] = await Promise.all([
 		list('/UserItems/Resume', { limit: 12, mediaTypes: 'Video' }),
 		list('/Shows/NextUp', { limit: 12, enableResumable: false }),
-		latest(),
+		libraries(),
 		list('/Items', { includeItemTypes: 'BoxSet', recursive: true, sortBy: 'SortName', limit: 30 }),
-		list('/Items', { includeItemTypes: 'Movie,Series', recursive: true, filters: 'IsFavorite', sortBy: 'SortName', limit: 40 }),
+		list('/Items', { includeItemTypes: `Movie,Series,${VIDEOS}`, recursive: true, filters: 'IsFavorite', sortBy: 'SortName', limit: 40 }),
 		ids.length ? list('/Items', { ids: ids.join(',') }) : [],
 	])
-	return { resume, next, latest: news, sets, fav, mix: inOrder(mix, ids) }
+	return { resume, next, latest, videos, sets, fav, mix: inOrder(mix, ids) }
 }
+
+/** La pestaña de videos, para nombrarlos igual en la búsqueda. */
+let videos = null
 
 export function parseHome(o) {
 	// Como "A continuación" de Apple: lo empezado y el próximo episodio, juntos
@@ -112,7 +120,8 @@ export function parseHome(o) {
 		row(t('favorites'), 'poster', parseItems(o.fav)),
 		row(t('collections'), 'poster', parseItems(o.sets)),
 	])
-	return { upNext, rows }
+	videos = videoTab(o.videos)
+	return { upNext, rows, videos }
 }
 
 /** Títulos de un tipo al azar con fondo, para el carrusel de Inicio. */
@@ -156,22 +165,23 @@ export async function episodes(seriesId) {
 	return all.filter(e => e.season !== 0).concat(all.filter(e => e.season === 0)) // los especiales, al final
 }
 
-/** Biblioteca completa de un tipo. */
-export const library = (type, sort, genre, unplayed) => items('/Items', {
-	...CARD, includeItemTypes: type, recursive: true, sortBy: sort.key, sortOrder: sort.order || 'Descending',
+/** Biblioteca completa: todos los títulos de esos types o, con parent, solo los de esa biblioteca. */
+export const library = ({ types, parent }, sort = SORTS[0], genre, unplayed) => items('/Items', {
+	...CARD, parentId: parent, includeItemTypes: types, recursive: true, sortBy: sort.key, sortOrder: sort.order || 'Descending',
 	genres: genre, filters: unplayed ? 'IsUnplayed' : null,
 })
 
-export const genres = async type => (await items('/Genres', { includeItemTypes: type, sortBy: 'SortName' })).map(g => g.name)
+export const genres = async ({ types, parent }) => (await items('/Genres', { parentId: parent, includeItemTypes: types, sortBy: 'SortName' })).map(g => g.name)
 
 export async function search(text) {
 	const [found, people] = await Promise.all([
-		items('/Items', { ...CARD, searchTerm: text, recursive: true, includeItemTypes: 'Movie,Series,BoxSet,Episode', limit: 80, fields: 'Overview' }),
+		items('/Items', { ...CARD, searchTerm: text, recursive: true, includeItemTypes: `Movie,Series,BoxSet,Episode,${VIDEOS}`, limit: 80, fields: 'Overview' }),
 		items('/Persons', { searchTerm: text, limit: 16 }),
 	])
 	const of = type => found.filter(i => i.type === type)
 	return filled([
-		row(t('movies'), 'poster', of('Movie')), row(t('shows'), 'poster', of('Series')), row(t('collections'), 'poster', of('BoxSet')),
+		row(t('movies'), 'poster', of('Movie')), row(t('shows'), 'poster', of('Series')),
+		row(videos ? videos.name : t('videos'), 'poster', found.filter(i => i.isVideo)), row(t('collections'), 'poster', of('BoxSet')),
 		row(t('episodes'), 'landscape', of('Episode')), row(t('people'), 'person', people.filter(p => p.primary)),
 	])
 }
@@ -202,8 +212,8 @@ export const children = id => items('/Items', { ...CARD, parentId: id, sortBy: '
 export async function playable(setId) {
 	const lists = await Promise.all((await children(setId)).map(it => {
 		if (it.type === 'Series') return shufflable(it.id)
-		if (['Movie', 'Episode', 'Video'].includes(it.type)) return [it]
-		return items('/Items', { parentId: it.id, recursive: true, includeItemTypes: 'Movie,Episode,Video', sortBy: 'SortName' })
+		if (it.isVideo || ['Movie', 'Episode'].includes(it.type)) return [it]
+		return items('/Items', { parentId: it.id, recursive: true, includeItemTypes: `Movie,Episode,${VIDEOS}`, sortBy: 'SortName' })
 	}))
 	return [].concat(...lists)
 }

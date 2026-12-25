@@ -41,6 +41,8 @@ class Item(
 	val chapters: List<Chapter> = emptyList(),
 ) {
 	val isEpisode get() = type == "Episode"
+	/** Recitales, videos caseros y musicales: su imagen no suele traer el nombre, como sí el póster de una película. */
+	val isVideo get() = type == "Video" || type == "MusicVideo"
 	val stableId = id.hashCode().toLong() shl 32 or (type.hashCode().toLong() and 0xffffffffL)
 	val progress get() = if (runtimeMs > 0 && positionMs > 0) (positionMs.toFloat() / runtimeMs).coerceIn(0f, 1f) else 0f
 	val episodeCode get() = if (season != null && episode != null) tr(R.string.episode_code, season, episode) else null
@@ -58,6 +60,9 @@ class Item(
 		other.played == played && other.primaryTag == primaryTag && other.name == name
 	override fun hashCode() = id.hashCode()
 }
+
+/** "Artista - Evento" en dos renglones; sin guion, todo en el primero. */
+fun twoLines(name: String) = name.split(" - ", limit = 2).map { it.trim() }.let { it[0] to it.getOrElse(1) { "" } }.takeIf { it.first.isNotEmpty() } ?: (name to "")
 
 data class ImageRef(val itemId: String, val type: String, val tag: String)
 

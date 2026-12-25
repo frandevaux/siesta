@@ -4,6 +4,7 @@ export default {
 	tab_home: 'Home',
 	movies: 'Movies',
 	shows: 'Shows',
+	videos: 'Videos',
 	collections: 'Collections',
 	tab_search: 'Search',
 	tab_settings: 'Settings',

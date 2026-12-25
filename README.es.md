@@ -27,8 +27,9 @@ También hay una [versión para teles LG](lg/README.es.md), **experimental**: se
 Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas diferencias](lg/README.es.md#diferencias-con-google-tv).
 
 - **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app, con el puntaje de la crítica si tu servidor lo tiene. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver.
+- **Recitales y otros videos**: una biblioteca de videos caseros o musicales tiene su propia pestaña, con el nombre que lleva en tu servidor y un botón para mezclarla entera. Si hay varias, comparten la pestaña *Videos*.
 - **Fila en Google TV** con lo que dejaste empezado y lo agregado recientemente, sin abrir la app.
-- **Mezclar**: pone una serie o una colección al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
+- **Mezclar**: pone una serie, una colección o una biblioteca de videos al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
 - **Temporizador**: frena al terminar el video o a los 30, 60 o 90 minutos. Si le das permiso, también apaga la tele.
 - **Reproducción directa** siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, como último recurso, que lo recodifique. En directo, los subtítulos de texto, ASS y PGS los dibuja la app: activarlos no obliga a recodificar.
 - **En el reproductor**: subtítulos con idioma por defecto (distingue español latino y de España), tamaño y sincronización ajustables, elección de audio, capítulos, miniaturas al adelantar, salto de intros, velocidad, calidad y ajuste de la frecuencia de la pantalla.

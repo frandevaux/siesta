@@ -87,6 +87,7 @@ class HomePage(host: MainActivity) : Page(host) {
 
 	private fun show(home: Home) {
 		shown = home
+		host.showVideos(home.videos)
 		setRows(home.rows)
 		host.firstContent()
 	}
@@ -185,9 +186,10 @@ class HomePage(host: MainActivity) : Page(host) {
 
 	override fun onItemLong(row: Row, item: Item) {
 		if (!row.mix) return host.open(item)
-		host.choose(item.name, listOf(
+		host.choose(item.name, listOfNotNull(
 			Option(tr(R.string.shuffle), plain = true) { host.play(item, shuffle = true) },
-			Option(tr(R.string.view_details), plain = true) { host.open(item) },
+			// Una biblioteca entera no tiene ficha
+			if (item.type == "CollectionFolder") null else Option(tr(R.string.view_details), plain = true) { host.open(item) },
 			Option(tr(R.string.remove_from_row), plain = true) { host.app.prefs.removeMix(item.id); host.app.changed() },
 		))
 	}

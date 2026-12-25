@@ -3,6 +3,7 @@ export default {
 	tab_home: 'Inicio',
 	movies: 'Películas',
 	shows: 'Series',
+	videos: 'Videos',
 	collections: 'Colecciones',
 	tab_search: 'Buscar',
 	tab_settings: 'Ajustes',
