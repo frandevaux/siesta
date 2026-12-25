@@ -88,6 +88,19 @@ try {
 	const found = await page.evaluate(() => host.top.rows.map(r => `${r.row.title}: ${r.row.items.map(i => i.name)}`).join('|'))
 	check('la búsqueda los encuentra en su grupo', found === 'Shows en vivo: The Strokes - Coachella 2026', found)
 
+	// El orden se recuerda, cada pestaña el suyo
+	const sortOf = () => page.evaluate(() => host.top.sort.text)
+	const tab = async i => { await page.evaluate(i => { host.nav.select(i); host.nav.flush() }, i); await page.waitForTimeout(200) }
+	await tab(3); await page.evaluate(() => { host.top.filters.children[1].onpick(); [...host.panel.el.querySelectorAll('.f')].find(e => e.textContent.includes('Agregado')).onpick() })
+	await tab(1)
+	check('elegir un orden no cambia el de otra pestaña', await sortOf() === 'sort_name', await sortOf())
+	await page.reload(); await until(() => window.host && host.videos && host.home.rows.length)
+	await page.evaluate(() => { host.nav.select(3); host.nav.flush() }); await grid()
+	check('el orden sigue al reiniciar la app', await sortOf() === 'sort_added' && await pills() === 'Mezclar|Orden: Agregado|Sin ver' && asked[asked.length - 1] === 'grid L1 DateCreated,SortName', asked[asked.length - 1])
+	await page.evaluate(() => localStorage.setItem('sorts', '{"Video,MusicVideo":"otro"}')); await tab(1); await tab(3)
+	check('un orden que ya no existe vuelve a Nombre', await sortOf() === 'sort_name')
+	await tab(5)
+
 	// Cambian las bibliotecas del servidor con la app abierta
 	libraries = 2
 	await page.evaluate(() => host.home.refresh()); await until(() => host.videos && host.videos.name === 'Videos')

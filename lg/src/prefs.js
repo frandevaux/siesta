@@ -19,6 +19,10 @@ for (const [name, fallback] of Object.entries(DEFAULTS)) {
 	Object.defineProperty(prefs, name, { get: () => read(name, fallback), set: v => write(name, v) })
 }
 
+/** Orden elegido en cada pestaña, según los tipos que muestra. */
+export const savedSort = types => read('sorts', {})[types]
+export const saveSort = (types, sort) => write('sorts', { ...read('sorts', {}), [types]: sort })
+
 /** Archivos que la tele no puede abrir directo: la próxima vez se piden reempaquetados de entrada. */
 export const needsRemux = id => read('remux', []).includes(id)
 export const setNeedsRemux = id => { if (!needsRemux(id)) write('remux', read('remux', []).concat(id).slice(-500)) }

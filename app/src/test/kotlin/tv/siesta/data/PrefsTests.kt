@@ -43,4 +43,10 @@ class PrefsTests : FunSpec({
 		List(6) { pickFeatured(all, seen, emptySet()).map { it.id }.also { seen = markSeen(seen, it) }.first() } shouldBe listOf("a", "b", "c", "d", "e", "f")
 		markSeen(List(300) { "x$it" }, listOf("a", "b")).size shouldBe 300
 	}
+
+	test("el orden guardado vuelve; si no hay o ya no existe, por nombre") {
+		for (s in Sort.entries) sortNamed(s.name) shouldBe s
+		sortNamed(null) shouldBe Sort.NAME
+		sortNamed("OTRO") shouldBe Sort.NAME
+	}
 })

@@ -1,6 +1,7 @@
 import * as api from './api.js'
 import { appear, el, focus, focused, glaze, hasFocus, move, pill, step, still, toast } from './dom.js'
 import { sameItems, VIDEOS } from './models.js'
+import { savedSort, saveSort } from './prefs.js'
 import { card, SIDE, SPECS } from './rows.js'
 import { t } from './texts.js'
 
@@ -18,7 +19,7 @@ export class GridPage {
 		// Los videos llevan el nombre siempre a la vista, en dos renglones
 		this.stepY = SPECS.poster.height + (this.videos ? 56 : 16)
 		this.headroom = this.filterable ? 252 : 168
-		this.sort = api.SORTS[0]
+		this.sort = api.SORTS.find(s => s.text === savedSort(library.types)) || api.SORTS[0]
 		this.genre = null
 		this.unplayed = false
 		this.genres = []
@@ -61,13 +62,13 @@ export class GridPage {
 	art() { const i = this.items.find(x => x.backdrop); return i ? i.backdrop : null }
 
 	paintFilters() {
-		const { host, filters } = this
+		const { host, filters, library } = this
 		const at = [...filters.children].indexOf(focused())
 		filters.textContent = ''
 		const add = (text, action) => { filters.appendChild(pill(text, action)).classList.add('small') }
 		if (this.videos) add(t('shuffle'), () => host.shuffle(this.items, this.library.parent))
 		add(t('sort_button', t(this.sort.text)), () => host.choose(t('sort_by'), api.SORTS.filter(s => !this.videos || s.text !== 'sort_rating').map(s => ({
-			label: t(s.text), selected: s === this.sort, action: () => { this.sort = s; this.refilter() },
+			label: t(s.text), selected: s === this.sort, action: () => { this.sort = s; saveSort(library.types, s.text); this.refilter() },
 		}))))
 		const genre = () => add(this.genre || t('genre'), () => host.choose(t('genre'), [null, ...this.genres].map(g => ({
 			label: g || t('all_genres'), selected: g === this.genre, action: () => { this.genre = g; this.refilter() },

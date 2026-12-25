@@ -27,6 +27,10 @@ class Prefs(context: Context) {
 	var maxMbps by Value(200)
 	var matchRate by Value(false)
 
+	/** Orden elegido en cada pestaña, según los tipos que muestra. */
+	fun sort(types: String) = sortNamed(store.getString("sort $types", null))
+	fun setSort(types: String, sort: Sort) = store.edit { putString("sort $types", sort.name) }
+
 	/** Archivos que ExoPlayer no puede abrir directo: la próxima vez se piden reempaquetados de entrada. */
 	fun needsRemux(id: String) = id in store.getStringSet(REMUX, null).orEmpty()
 	fun setNeedsRemux(id: String) = store.edit { putStringSet(REMUX, store.getStringSet(REMUX, null).orEmpty() + id) }
@@ -49,6 +53,9 @@ class Prefs(context: Context) {
 
 	private companion object { const val REMUX = "remux" }
 }
+
+/** Lo guardado por otra versión puede no existir más. */
+fun sortNamed(name: String?) = Sort.entries.firstOrNull { it.name == name } ?: Sort.NAME
 
 /** Pone [id] primero, sin repetirlo. */
 fun recent(ids: List<String>, id: String, limit: Int = 12) = (listOf(id) + (ids - id)).take(limit)

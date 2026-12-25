@@ -34,7 +34,7 @@ class GridPage(private val host: MainActivity, private val library: Library) : F
 	// Los videos llevan el nombre siempre a la vista, en dos renglones
 	private val rowStep = spec.height + dp(if (videos) 28 else 8)
 	private val headroom = dp(if (filterable) 126 else 84)
-	private var sort = Sort.NAME
+	private var sort = host.app.prefs.sort(library.types)
 	private var genre: String? = null
 	private var unplayed = false
 	private var genres = emptyList<String>()
@@ -134,7 +134,7 @@ class GridPage(private val host: MainActivity, private val library: Library) : F
 			LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(10) },
 		)
 		if (videos) add(tr(R.string.shuffle)) { host.shuffle(items, library.parent) }
-		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.filter { !videos || it != Sort.SCORE }.map { s -> Option(s.label, s == sort) { sort = s; refilter() } }) }
+		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.filter { !videos || it != Sort.SCORE }.map { s -> Option(s.label, s == sort) { sort = s; host.app.prefs.setSort(library.types, s); refilter() } }) }
 		fun genre() = add(genre ?: tr(R.string.genre)) {
 			host.choose(tr(R.string.genre), listOf(Option(tr(R.string.all_genres), genre == null) { genre = null; refilter() }) +
 				genres.map { g -> Option(g, g == genre) { genre = g; refilter() } })
