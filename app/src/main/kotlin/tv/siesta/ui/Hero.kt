@@ -9,6 +9,7 @@ import android.text.Spanned
 import android.text.SpannableString
 import android.graphics.Path
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.view.Gravity
@@ -78,12 +79,14 @@ class Hero(context: Context, private val onPick: (() -> Unit)? = null) : LinearL
 		if (visibility != v) visibility = v
 	}
 
-	fun setDots(count: Int, current: Int) {
+	/** [delta]: cuánto se movió desde el anterior. */
+	fun setDots(count: Int, current: Int, delta: Int = 0) {
 		dots.visibility = if (count > 0) VISIBLE else GONE
-		dots.count = count
-		dots.current = current
-		dots.invalidate()
+		dots.show(count, current, delta)
 	}
+
+	/** Cuánto falta para que pase solo, de 0 a 1. */
+	fun setProgress(amount: Float) { dots.progress = amount }
 
 	fun setButtons(vararg pills: Pill) {
 		val focused = (0 until buttons.childCount).firstOrNull { buttons.getChildAt(it).isFocused }
@@ -181,28 +184,64 @@ class Hero(context: Context, private val onPick: (() -> Unit)? = null) : LinearL
 		}
 	}
 
+	/**
+	 * Indicador del carrusel. El carrusel no tiene fin, así que los puntos son siempre los mismos y el actual los
+	 * recorre dando la vuelta: con uno fijo en el centro parecía que no se movía. La barra se llena hasta que pasa solo.
+	 */
 	private class Dots(context: Context) : View(context) {
-		var count = 0
-		var current = 0
+		private var count = 0
+		private var at = 0
+		/** Cuánto tiene de "actual" cada punto; siempre suman uno. */
+		private val on = FloatArray(MOST)
+		private val from = FloatArray(MOST)
+		private val slide = Spring(1f, 13f, .004f) { v ->
+			for (i in on.indices) on[i] = from[i] + ((if (i == at) 1f else 0f) - from[i]) * v
+			invalidate()
+		}
+		var progress = 0f
+			set(v) {
+				val moved = (v * BAR).toInt() != (field * BAR).toInt()
+				field = v
+				if (moved && isFocused) invalidate()
+			}
 		private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		private val clip = Path()
+
+		fun show(total: Int, current: Int, delta: Int) {
+			val first = count == 0
+			count = minOf(total, MOST)
+			if (count == 0) return
+			val next = if (total <= MOST || (delta == 0 && current == 0)) current else (at + delta).mod(count)
+			if (next == at && !first) return invalidate()
+			at = next
+			on.copyInto(from)
+			if (first) slide.snap(1f) else { slide.snap(0f); slide.to(1f) }
+		}
+
 		override fun onDraw(canvas: Canvas) {
 			if (count < 2) return
 			val d = dp(6f)
 			val gap = dp(7f)
 			// El actual es una barra; se apaga cuando el foco está en otro lado
-			val wide = if (isFocused) dp(26f) else d
-			// Con muchos se ve un tramo de siete; el del borde, más chico, avisa que hay más
-			val n = minOf(count, 7)
-			val first = (current - n / 2).coerceIn(0, count - n)
-			var x = (width - (n - 1) * (d + gap) - wide) / 2
-			for (i in first until first + n) {
-				paint.color = if (i != current) 0x59FFFFFF else if (isFocused) TEXT else 0xB3FFFFFF.toInt()
-				val w = if (i == current) wide else d
-				val more = i != current && (i == first && first > 0 || i == first + n - 1 && i < count - 1)
-				val inset = if (more) dp(1.5f) else 0f
-				canvas.drawRoundRect(x + inset, inset, x + w - inset, d - inset, d / 2, d / 2, paint)
+			val extra = if (isFocused) dp(BAR) - d else 0f
+			var x = (width - (count - 1) * (d + gap) - d - extra) / 2
+			for (i in 0 until count) {
+				val w = d + extra * on[i]
+				paint.color = Color.argb((0x59 + ((if (isFocused) 0x80 else 0xD9) - 0x59) * on[i]).toInt(), 255, 255, 255)
+				canvas.drawRoundRect(x, 0f, x + w, d, d / 2, d / 2, paint)
+				if (i == at && isFocused) {
+					clip.rewind()
+					clip.addRoundRect(x, 0f, x + w, d, d / 2, d / 2, Path.Direction.CW)
+					canvas.save()
+					canvas.clipPath(clip)
+					paint.color = TEXT
+					canvas.drawRoundRect(x, 0f, x + maxOf(d, w * progress), d, d / 2, d / 2, paint)
+					canvas.restore()
+				}
 				x += w + gap
 			}
 		}
+
+		private companion object { const val MOST = 6; const val BAR = 26f }
 	}
 }

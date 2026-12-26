@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import tv.siesta.app
 import tv.siesta.data.DisplayRate
+import tv.siesta.data.HttpError
 import tv.siesta.data.Item
 import tv.siesta.data.bestRate
 import tv.siesta.data.inLanguage
@@ -60,6 +61,7 @@ import tv.siesta.ui.Option
 import tv.siesta.ui.Panel
 import tv.siesta.ui.Pill
 import tv.siesta.ui.dp
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
 class PlayerActivity : Activity(), Player.Listener {
@@ -115,6 +117,9 @@ class PlayerActivity : Activity(), Player.Listener {
 	}
 
 	private var loading: Job? = null
+	private var retrying: Job? = null
+	/** Cortes de red seguidos. */
+	private var cuts = 0
 	private var hiding: Job? = null
 	private var commit: Job? = null
 	private var scrub: Long? = null
@@ -178,6 +183,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	private fun start(id: String, startMs: Long, wanted: Mode = Mode.DIRECT) {
 		val mode = if (wanted == Mode.DIRECT && prefs.needsRemux(id)) Mode.REMUX else wanted
 		loading?.cancel()
+		retrying?.cancel()
 		loading = scope.launch {
 			try {
 				spinner.visibility = View.VISIBLE
@@ -207,7 +213,7 @@ class PlayerActivity : Activity(), Player.Listener {
 				tracksApplied = false
 				matchRate(s)
 				media.show(it)
-				Log.i(TAG, "${it.name}: ${s.method}" + if (ambient) " (mezcla ${index + 1}/${queue.size})" else "")
+				Log.i(TAG, "${it.name}: ${s.method} ${s.reasons}" + if (ambient) " (mezcla ${index + 1}/${queue.size})" else "")
 				controls.setTitle(it)
 				controls.timeline.duration = it.runtimeMs
 				updateButtons()
@@ -224,6 +230,7 @@ class PlayerActivity : Activity(), Player.Listener {
 				}
 			} catch (e: CancellationException) { throw e } catch (e: Exception) {
 				Log.e(TAG, "No se pudo abrir", e)
+				if (e is IOException && e !is HttpError && item?.id == id && waitNetwork { start(id, startMs, mode) }) return@launch
 				fail(e.message)
 			}
 		}
@@ -245,6 +252,15 @@ class PlayerActivity : Activity(), Player.Listener {
 		if (ambient && ++failures < 3) return playNext()
 		Toast.makeText(this, why?.let { tr(R.string.play_failed_why, it) } ?: tr(R.string.play_failed), Toast.LENGTH_LONG).show()
 		finish()
+	}
+
+	/** Un corte de red no es un problema del video: se espera y se pide otra vez igual, sin cargar al servidor con una conversión. */
+	private fun waitNetwork(again: () -> Unit): Boolean {
+		if (++cuts > 5) return false
+		Log.i(TAG, "Sin red, intento $cuts")
+		spinner.visibility = View.VISIBLE
+		retrying = scope.launch { delay(3000); retrying = null; again() }
+		return true
 	}
 
 	private fun restart(mode: Mode = this.mode) { val at = player.currentPosition; report(STOPPED); item?.let { start(it.id, at, mode) } }
@@ -289,7 +305,7 @@ class PlayerActivity : Activity(), Player.Listener {
 	}
 
 	override fun onIsPlayingChanged(playing: Boolean) {
-		if (playing) failures = 0
+		if (playing) { failures = 0; cuts = 0 }
 		if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 		if (playing) { report(if (reporting) PROGRESS else STARTED); hideLater() } else if (reporting && player.playbackState == Player.STATE_READY) report(PROGRESS)
 	}
@@ -301,6 +317,10 @@ class PlayerActivity : Activity(), Player.Listener {
 
 	override fun onPlayerError(error: PlaybackException) {
 		Log.e(TAG, "Error de reproducción", error)
+		if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+			if (!waitNetwork(::restart)) fail(tr(R.string.no_connection))
+			return
+		}
 		// Si falla, se le pide al servidor primero que lo reempaquete y después que lo recodifique
 		Mode.entries.getOrNull(mode.ordinal + 1)?.let(::restart) ?: fail(error.errorCodeName)
 	}
@@ -309,17 +329,18 @@ class PlayerActivity : Activity(), Player.Listener {
 
 	private fun report(event: String) {
 		val s = stream ?: return
-		if (event == STOPPED && !reporting) return
+		// Si no llegó a empezar no hay un final para informar, pero la conversión ya está en marcha
+		val silent = ambient || event == STOPPED && !reporting
 		reporting = event != STOPPED
-		if (ambient) {
-			if (event == STOPPED && !s.direct) app.scope.launch { api.stopEncoding(s.session) }
+		lastReport = System.currentTimeMillis()
+		if (silent) {
+			if (!s.direct) app.scope.launch { if (event == STOPPED) api.stopEncoding(s.session) else api.keepEncoding(s.session) }
 			return
 		}
-		lastReport = System.currentTimeMillis()
 		val body = JSONObject()
 			.put("ItemId", s.itemId).put("MediaSourceId", s.sourceId).put("PlaySessionId", s.session)
 			.put("PositionTicks", player.currentPosition * TICKS_PER_MS)
-			.put("IsPaused", !player.isPlaying).put("CanSeek", true).put("PlayMethod", s.method)
+			.put("IsPaused", !player.playWhenReady).put("CanSeek", true).put("PlayMethod", s.method)
 			.put("SubtitleStreamIndex", subtitleIndex)
 		(audioIndex ?: s.defaultAudio)?.let { body.put("AudioStreamIndex", it) }
 		app.scope.launch {
@@ -364,7 +385,8 @@ class PlayerActivity : Activity(), Player.Listener {
 			skip.visibility = if (show) View.VISIBLE else View.GONE
 			if (show) skip.requestFocus()
 		}
-		if (reporting && player.isPlaying && System.currentTimeMillis() - lastReport > 5000) report(PROGRESS)
+		// También en pausa: si no, el servidor corta la conversión al minuto y da por terminada la reproducción a los cinco
+		if (reporting && System.currentTimeMillis() - lastReport > (if (player.isPlaying) 5000 else 15_000)) report(PROGRESS)
 		if (controls.visibility == View.VISIBLE) with(controls.timeline) {
 			if (scrub == null) this.position = position
 			if (player.duration > 0) duration = player.duration
@@ -476,7 +498,12 @@ class PlayerActivity : Activity(), Player.Listener {
 			Option(tr(R.string.sync_reset), plain = true) { move(0); syncSubtitles() })
 	}
 
-	private fun pickQuality() = openPanel(tr(R.string.quality), QUALITIES.map { (label, v) ->
+	private fun pickQuality() = openPanel(tr(R.string.quality) + when (stream?.method) {
+		"DirectPlay" -> "  ·  " + tr(R.string.play_original)
+		"DirectStream" -> "  ·  " + tr(R.string.play_repackaged)
+		"Transcode" -> "  ·  " + tr(R.string.play_converted)
+		else -> ""
+	}, QUALITIES.map { (label, v) ->
 		Option(label, v == mbps) { if (v != mbps) { mbps = v; restart(Mode.DIRECT) } }
 	})
 

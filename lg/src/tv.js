@@ -9,6 +9,7 @@ export const tv = {
 	// LG publica qué Chromium trae cada versión; es más confiable que preguntarle al sistema
 	version: !onTv ? 0 : chrome >= 132 ? 26 : chrome >= 120 ? 25 : chrome >= 108 ? 24 : chrome >= 94 ? 23 : chrome >= 87 ? 22 : chrome >= 79 ? 6 : 5,
 	dolbyVision: false,
+	ip: '',
 }
 
 export function detect() {
@@ -23,7 +24,16 @@ export function detect() {
 		} catch (e) { console.warn('Sin datos del modelo', e) }
 	}
 	bridge.call('luna://com.webos.service.config/getConfigs', JSON.stringify({ configNames: ['tv.model.modelname', 'tv.config.supportDolbyHDRContents'] }))
-	tv.bridge = bridge // si se libera, la respuesta no llega
+	const network = new window.PalmServiceBridge()
+	network.onservicecallback = text => {
+		try {
+			const c = JSON.parse(text)
+			const on = [c.wired, c.wifi].find(n => n && n.state === 'connected' && n.ipAddress)
+			if (on) { tv.ip = on.ipAddress; if (tv.onNetwork) tv.onNetwork() }
+		} catch (e) { console.warn('Sin datos de la red', e) }
+	}
+	network.call('luna://com.palm.connectionmanager/getStatus', '{}')
+	tv.bridges = [bridge, network] // si se liberan, las respuestas no llegan
 }
 
 /** Salir: webOS muestra su propia confirmación. */

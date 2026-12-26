@@ -52,6 +52,11 @@ object DeviceProfile {
 			val max = t.getMaxResolution(mime)
 			add(codec(name, cond("LessThanEqual", "Width", max.width), cond("LessThanEqual", "Height", max.height)))
 		}
+		// Sin decodificador de Dolby Vision, el perfil 5 se vería verde y violeta: no tiene una imagen común de base
+		val ranges = rangeTypes(t.supportsDolbyVision(), t.supportsDolbyVisionEL())
+		for (name in listOf("hevc", "av1")) add(codec(name, cond("EqualsAny", "VideoRangeType", ranges.joinToString("|"))))
+		// ExoPlayer no reconoce el Dolby Vision dentro de un TS: así el servidor lo reempaqueta en MP4
+		add(codec("hevc", cond("EqualsAny", "VideoRangeType", ranges.filterNot { it.startsWith("DOVI") }.joinToString("|"))).put("Container", "ts"))
 		add(codec(null, cond("LessThanEqual", "AudioChannels", 8), type = "VideoAudio"))
 
 		val subtitles = JSONArray()
@@ -67,16 +72,23 @@ object DeviceProfile {
 			.put("Name", "Siesta")
 			.put("MaxStaticBitrate", MAX_BITRATE)
 			.put("MaxStreamingBitrate", MAX_BITRATE)
-			.put("TranscodingProfiles", JSONArray().put(
-				JSONObject().put("Type", "Video").put("Context", "Streaming").put("Container", "ts").put("Protocol", "hls")
-					.put("VideoCodec", if (hevc) "hevc,h264" else "h264").put("AudioCodec", AUDIO)
+			.put("TranscodingProfiles", JSONArray(HLS_AUDIO.map { (container, audio) ->
+				JSONObject().put("Type", "Video").put("Context", "Streaming").put("Container", container).put("Protocol", "hls")
+					.put("VideoCodec", if (hevc) "hevc,h264" else "h264").put("AudioCodec", audio)
 					.put("CopyTimestamps", false).put("EnableSubtitlesInManifest", true)
-			))
+			}))
 			.put("DirectPlayProfiles", JSONArray().put(
 				JSONObject().put("Type", "Video").put("Container", "asf,hls,m4v,mkv,mov,mp4,ogm,ogv,ts,vob,webm,wmv,xvid")
-					.put("VideoCodec", "av1,h264,hevc,mpeg,mpeg2video,vp8,vp9").put("AudioCodec", AUDIO)
+					.put("VideoCodec", "av1,h264,hevc,mpeg,mpeg2video,vp8,vp9" + if (t.supportsVC1()) ",vc1" else "").put("AudioCodec", AUDIO)
 			))
 			.put("CodecProfiles", codecs)
 			.put("SubtitleProfiles", subtitles)
 	}
 }
+
+/** Audio de cada contenedor al convertir o reempaquetar. El servidor rechaza (error 400) las listas de más de 40 caracteres. */
+val HLS_AUDIO = listOf("ts" to "aac,ac3,eac3,mp3", "mp4" to "aac,ac3,eac3,mp3,alac,flac,opus,dts")
+
+/** Tipos de imagen que la tele muestra bien. Los de Dolby Vision con una base común se ven igual sin él, en HDR. */
+fun rangeTypes(dolbyVision: Boolean, enhancementLayer: Boolean) = listOf("SDR", "HDR10", "HDR10Plus", "HLG", "DOVIWithSDR", "DOVIWithHDR10", "DOVIWithHDR10Plus", "DOVIWithHLG") +
+	(if (dolbyVision) listOf("DOVI") else emptyList()) + (if (enhancementLayer) listOf("DOVIWithEL", "DOVIWithELHDR10Plus") else emptyList())

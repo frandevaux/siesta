@@ -30,6 +30,7 @@ export class SettingsPage {
 		this.pick(t('max_quality'), 'maxMbps', qualities())
 		this.section(t('account'))
 		this.row(t('server'), session.server.replace(/^https?:\/\//, ''))
+		this.row(t('refresh'), '', () => this.host.refreshAll())
 		this.row(t('sign_out'), '', () => this.host.choose(t('sign_out_ask'), [
 			{ label: t('cancel'), selected: true },
 			{ label: t('sign_out'), action: async () => { await signOut(); this.host.sessionExpired() } },

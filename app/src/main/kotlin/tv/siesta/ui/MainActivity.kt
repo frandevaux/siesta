@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import tv.siesta.app
@@ -84,6 +85,43 @@ class MainActivity : Activity() {
 	override fun onStart() {
 		super.onStart()
 		home?.returned()
+		watching = scope.launch {
+			// Mientras tanto se pudo ver algo en otro aparato
+			if (hiddenAt != 0L && SystemClock.elapsedRealtime() - hiddenAt > WATCH_MS) app.changed()
+			while (true) {
+				// Con un panel abierto se espera: cambiar lo de atrás le sacaría el foco
+				while (panel != null) delay(500)
+				if (app.session.loggedIn) runCatching { checkLibrary() }
+				delay(WATCH_MS)
+			}
+		}
+	}
+
+	override fun onStop() {
+		super.onStop()
+		watching?.cancel()
+		hiddenAt = SystemClock.elapsedRealtime()
+	}
+
+	private var watching: Job? = null
+	private var hiddenAt = 0L
+	private var mark: String? = null
+
+	/** Si en el servidor se agregó o se sacó algo, se refrescan las pantallas. */
+	private suspend fun checkLibrary() {
+		val now = app.api.libraryMark()
+		val before = mark
+		mark = now
+		if (before != null && before != now) app.changed()
+	}
+
+	/** Pedido a mano, desde Ajustes. */
+	fun refreshAll() {
+		scope.launch {
+			val ok = try { mark = app.api.libraryMark(); true } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+			if (ok) app.changed()
+			Toast.makeText(this@MainActivity, tr(if (ok) R.string.refreshed else R.string.no_connection), Toast.LENGTH_SHORT).show()
+		}
 	}
 
 	override fun onDestroy() {
@@ -134,6 +172,7 @@ class MainActivity : Activity() {
 	fun sessionExpired() {
 		if (login != null) return
 		app.session.logout()
+		mark = null
 		app.prefs.clearMixes()
 		app.prefs.clearFeatured()
 		app.scope.launch { TvHome.sync(app, emptyList(), emptyList()) }
@@ -284,6 +323,7 @@ class MainActivity : Activity() {
 	companion object {
 		const val PLAY = "play"
 		const val OPEN = "open"
+		private const val WATCH_MS = 60_000L
 	}
 
 	override fun onTrimMemory(level: Int) {

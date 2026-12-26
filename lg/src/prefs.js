@@ -48,6 +48,9 @@ export const session = {
 	set server(v) { write('server', v) },
 	get token() { return read('token', '') },
 	get userId() { return read('user', '') },
+	/** Servidores ya usados en esta tele, el último primero: { url, name }. */
+	get known() { return read('servers', []) },
+	remember(used) { write('servers', [used, ...this.known.filter(s => s.url !== used.url)].slice(0, 3)) },
 	get loggedIn() { return !!(this.server && this.token) },
 	login(token, userId) { write('token', token); write('user', userId) },
 	logout() {

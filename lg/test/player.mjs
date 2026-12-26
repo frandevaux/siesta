@@ -63,7 +63,7 @@ const server = createServer(async (q, r) => {
 	const list = Items => json({ Items })
 	if (p === '/Items' && searchParams.get('ids')) return list(searchParams.get('ids').split(',').reverse().map(i => ({ Id: i, Type: i === 's' ? 'Series' : 'BoxSet', Name: `Mezcla ${i}` })))
 	const id = (/\/(?:Items|Videos|MediaSegments)\/([^/]+)/.exec(p) || [])[1]
-	if (p.startsWith('/Sessions/Playing')) { reports.push([p.slice(17), JSON.parse(body)]); return r.writeHead(204).end() }
+	if (p.startsWith('/Sessions/Playing')) { reports.push([p.slice(17), JSON.parse(body || '{}')]); return r.writeHead(204).end() }
 	if (p === '/Videos/ActiveEncodings') { reports.push(['encoding', {}]); return r.writeHead(204).end() }
 	if (p.endsWith('/PlaybackInfo')) {
 		const b = JSON.parse(body)
@@ -359,6 +359,20 @@ async function playerSuite() {
 	check('la mezcla no se termina', await running(.2))
 	await key('Escape', 2)
 	check('la mezcla no informa avance', !(await page.$('video')) && !reports.some(([e]) => e !== 'encoding'), JSON.stringify(reports))
+
+	// Red y conversiones
+	infos.length = 0
+	await play({ id: 'e1', positionMs: 30000 }); await running(31)
+	await page.evaluate(() => host.player.failed({ code: 2 }))
+	check('un corte de red vuelve a pedir lo mismo, sin convertir', await until(() => host.player.cuts === 0 && host.player.reporting && host.player.pending == null && host.player.video.currentTime > 30.5, null, 8000) && infos.length === 2 && infos[1].direct, JSON.stringify(infos))
+	await option('Subtítulos', 'spa pgssub'); await until(() => /remux/.test((host.player.video || {}).src) && host.player.reporting); await running(31)
+	await page.evaluate(() => host.player.video.pause()); await page.waitForTimeout(300); reports.length = 0
+	await page.evaluate(() => { host.player.lastReport -= 16000 }); await page.waitForTimeout(500)
+	check('en pausa sigue avisando, para que no corten la conversión', reports.length === 1 && reports[0][0] === '/Progress' && reports[0][1].IsPaused, JSON.stringify(reports))
+	await page.evaluate(() => host.player.more()); await option(null, 'Calidad')
+	check('dice cómo se está viendo', /^Calidad  ·  re/.test(await page.textContent('.panel-title')), await page.textContent('.panel-title')); await key('Escape')
+	reports.length = 0; await page.evaluate(() => { host.player.reporting = false; host.closePlayer() }); await page.waitForTimeout(200)
+	check('si se sale antes de empezar, libera la conversión', reports.map(r => r[0]).join() === 'encoding', JSON.stringify(reports))
 
 	await play({ id: 'e1', positionMs: 50000 })
 	check('retoma por la mitad', await running(50) && (await state()).t < 56)

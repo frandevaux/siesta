@@ -26,12 +26,13 @@ También hay una [versión para teles LG](lg/README.es.md), **experimental**: se
 
 Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas diferencias](lg/README.es.md#diferencias-con-google-tv).
 
-- **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app, con el puntaje de la crítica si tu servidor lo tiene. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver.
+- **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app, con el puntaje de la crítica si tu servidor lo tiene. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver, y orden por Rotten Tomatoes o por puntuación de la gente, entre otros.
+- **Siempre al día**: lo que agregás al servidor aparece en menos de un minuto, sin reiniciar la app. También se puede actualizar desde Ajustes.
 - **Recitales y otros videos**: una biblioteca de videos caseros o musicales tiene su propia pestaña, con el nombre que lleva en tu servidor y un botón para mezclarla entera. Si hay varias, comparten la pestaña *Videos*.
 - **Fila en Google TV** con lo que dejaste empezado y lo agregado recientemente, sin abrir la app.
 - **Mezclar**: pone una serie, una colección o una biblioteca de videos al azar y sin fin, para dejar de fondo. No usa subtítulos y no cambia lo visto ni el avance.
 - **Temporizador**: frena al terminar el video o a los 30, 60 o 90 minutos. Si le das permiso, también apaga la tele.
-- **Reproducción directa** siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, como último recurso, que lo recodifique. En directo, los subtítulos de texto, ASS y PGS los dibuja la app: activarlos no obliga a recodificar.
+- **Reproducción directa** siempre que se pueda. Si falla, le pide al servidor que reempaquete el archivo y, como último recurso, que lo recodifique; el menú de calidad dice cuál de las tres estás viendo. En directo, los subtítulos de texto, ASS y PGS los dibuja la app: activarlos no obliga a recodificar.
 - **En el reproductor**: subtítulos con idioma por defecto (distingue español latino y de España), tamaño y sincronización ajustables, elección de audio, capítulos, miniaturas al adelantar, salto de intros, velocidad, calidad y ajuste de la frecuencia de la pantalla.
 
 ## Instalar
@@ -48,7 +49,7 @@ Necesitás una tele o un dongle con Android 8 o posterior (o una LG con webOS 6)
 
 1. Instalá Downloader desde Google Play y permitile instalar apps de origen desconocido.
 2. Abrí `github.com/frandevaux/siesta/releases/latest` y elegí el APK.
-3. Abrí Siesta, escribí la dirección de tu servidor e ingresá el código en Jellyfin, en Usuario → Quick Connect. Si preferís, elegí "Usar contraseña".
+3. Abrí Siesta, elegí tu servidor (la app lo busca en tu red) o escribí su dirección, e ingresá el código en Jellyfin, en Usuario → Quick Connect. Si preferís, elegí "Usar contraseña".
 
 **Desde una computadora**, con la depuración activada en la tele:
 
@@ -61,7 +62,7 @@ Las versiones nuevas se instalan encima, sin perder la sesión. Siesta no se act
 
 ## Permisos y privacidad
 
-La app solo se conecta a tu servidor: no tiene anuncios ni estadísticas de uso.
+La app solo se conecta a tu servidor. Mientras elegís uno, busca servidores Jellyfin en la red de tu casa. No tiene anuncios ni estadísticas de uso.
 
 | Permiso | Para qué |
 |---|---|

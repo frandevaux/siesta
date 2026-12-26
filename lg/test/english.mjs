@@ -124,7 +124,7 @@ try {
 	// Grilla y búsqueda
 	await tab(1); await until(() => document.querySelector('.grid .card'))
 	await clean('películas', 'Sort: Name', 'Genre', 'Unwatched')
-	await page.evaluate(() => host.top.filters.children[0].onpick()); await clean('orden', 'Sort by', 'Date added', 'Release date', 'Rating', 'Random'); await back()
+	await page.evaluate(() => host.top.filters.children[0].onpick()); await clean('orden', 'Sort by', 'Date added', 'Release date', 'Rotten Tomatoes', 'Audience rating', 'Random'); await back()
 	await page.evaluate(() => host.top.filters.children[1].onpick()); await clean('géneros', 'All', 'Drama'); await back()
 	await page.evaluate(() => host.top.filters.children[2].onpick()); await until(() => document.querySelector('.nothing').textContent)
 	await clean('sin resultados en la grilla', 'Nothing matches those filters', '✓  Unwatched')

@@ -167,6 +167,17 @@ class MediaCodecCapabilitiesTest {
 		return false
 	}
 
+	fun supportsVC1(): Boolean = hasCodecForMime("video/wvc1")
+
+	fun supportsDolbyVision(): Boolean = hasCodecForMime(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION)
+
+	/** Perfil 7, el de los discos: lleva la mejora en una segunda capa. */
+	fun supportsDolbyVisionEL(): Boolean = Build.MODEL == "SHIELD Android TV" /* lo soporta y no lo declara */ || hasDecoder(
+		MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION,
+		CodecProfileLevel.DolbyVisionProfileDvheDtb,
+		CodecProfileLevel.DolbyVisionLevelHd24
+	)
+
 	fun getMaxResolution(mime: String): Size {
 		var maxWidth = 0
 		var maxHeight = 0

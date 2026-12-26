@@ -33,7 +33,7 @@ Siesta no está en la tienda de LG: se instala con el modo desarrollador, que es
 1. Instalá [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop/releases/latest), para Windows, macOS o Linux.
 2. Agregá la tele con la IP y la passphrase.
 3. En *Apps*, elegí instalar un archivo y seleccioná `siesta-lg.ipk`, del [último release](https://github.com/frandevaux/siesta/releases/latest).
-4. Abrí Siesta en la tele y escribí la dirección de tu servidor. Para entrar, ingresá el código en Jellyfin, en Usuario → Quick Connect, o elegí *Usar contraseña*. Siesta no guarda la contraseña.
+4. Abrí Siesta en la tele y elegí tu servidor, o escribí su dirección. Para entrar, ingresá el código en Jellyfin, en Usuario → Quick Connect, o elegí *Usar contraseña*. Siesta no guarda la contraseña.
 
 La sesión de Developer Mode **vence**. Si no la renovás desde esa app, la tele borra lo que se instaló así.
 

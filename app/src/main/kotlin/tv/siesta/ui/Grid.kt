@@ -103,7 +103,9 @@ class GridPage(private val host: MainActivity, private val library: Library) : F
 		loading?.cancel()
 		loading = scope.launch {
 			try {
-				val next = host.app.api.library(library, sort, genre, unplayed)
+				// Al azar, actualizar no vuelve a barajar: lo que ya estaba queda en su lugar y lo nuevo va al final
+				val places = if (sort == Sort.RANDOM) items.withIndex().associate { it.value.id to it.index } else emptyMap()
+				val next = host.app.api.library(library, sort, genre, unplayed).sortedBy { if (places.isEmpty()) 0 else places[it.id] ?: Int.MAX_VALUE }
 				if (filterable && genres.isEmpty()) launch {
 					genres = runCatching { host.app.api.genres(library) }.getOrDefault(emptyList())
 					if (videos && genres.isNotEmpty()) paintFilters()
@@ -134,7 +136,7 @@ class GridPage(private val host: MainActivity, private val library: Library) : F
 			LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(10) },
 		)
 		if (videos) add(tr(R.string.shuffle)) { host.shuffle(items, library.parent) }
-		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.filter { !videos || it != Sort.SCORE }.map { s -> Option(s.label, s == sort) { sort = s; host.app.prefs.setSort(library.types, s); refilter() } }) }
+		add(tr(R.string.sort_button, sort.label)) { host.choose(tr(R.string.sort_by), Sort.entries.filter { !videos || !it.rated }.map { s -> Option(s.label, s == sort) { sort = s; host.app.prefs.setSort(library.types, s); refilter() } }) }
 		fun genre() = add(genre ?: tr(R.string.genre)) {
 			host.choose(tr(R.string.genre), listOf(Option(tr(R.string.all_genres), genre == null) { genre = null; refilter() }) +
 				genres.map { g -> Option(g, g == genre) { genre = g; refilter() } })

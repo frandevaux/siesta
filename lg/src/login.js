@@ -1,11 +1,13 @@
 import * as api from './api.js'
 import { el, focus, focused, hasFocus, pill, step } from './dom.js'
 import { session } from './prefs.js'
+import { candidates, PORT, prefix, search } from './servers.js'
 import { t } from './texts.js'
+import { tv } from './tv.js'
 
 const SERVER = 'server', CODE = 'code', PASSWORD = 'password'
 
-/** Dirección del servidor (a mano) y después Quick Connect o usuario y contraseña. */
+/** Dirección del servidor (encontrada en la red o a mano) y después Quick Connect o usuario y contraseña. */
 export class Login {
 	constructor(host) {
 		this.host = host
@@ -15,13 +17,52 @@ export class Login {
 		this.title = el('login-title', this.el)
 		this.help = el('login-help', this.el)
 		this.address = this.input('url', '192.168.1.10:8096', () => this.connect())
+		// Lo que se va a probar, a la vista mientras se escribe
+		this.address.oninput = () => {
+			const [first] = candidates(this.address.value, prefix())
+			this.help.textContent = first ? t('server_trying', first.replace(/^http:\/\//, '')) : this.serverHelp()
+		}
+		/** Los ya usados y los que se encuentran en la red. */
+		this.servers = el('login-servers', this.el)
+		this.listed = []
 		this.name = this.input('text', t('username'), () => this.password.focus())
 		this.password = this.input('password', t('password'), () => this.enter())
 		this.password.parentNode.classList.add('second')
 		this.code = el('login-code', this.el)
 		this.buttons = el('login-buttons', this.el)
+		session.known.forEach(s => this.list(s))
+		// La IP de la tele puede llegar después de abrir esta pantalla
+		tv.onNetwork = () => { if (!this.dead && this.mode === SERVER) this.search() }
 		if (session.server) this.quickConnect()
 		else this.askServer()
+	}
+
+	list(s) {
+		if (this.listed.length >= 3 || this.listed.some(x => x.url === s.url)) return
+		this.listed.push(s)
+		const address = s.url.replace(/^http:\/\//, '')
+		this.servers.appendChild(pill([s.name, address].filter(Boolean).join('  ·  '), () => this.connect([s.url], address)))
+		this.suggest()
+	}
+
+	/** Con un servidor a la vista alcanza con OK, salvo que ya se haya tocado algo. */
+	suggest() {
+		if (this.mode === SERVER && this.listed.length && !this.address.value && focused() === this.address.parentNode && this.host.touched <= this.askedAt) focus(this.servers.children[0])
+	}
+
+	serverHelp() { return t(this.listed.length ? 'server_choose' : this.searching ? 'server_searching' : 'server_help') }
+
+	async search() {
+		if (this.searching || !prefix()) return
+		this.address.placeholder = `${prefix()}10:${PORT}`
+		const before = [t('server_help'), t('server_searching')]
+		// Con la dirección a medio escribir o un aviso a la vista, el texto de ayuda no se toca
+		const update = () => { if (this.mode === SERVER && before.includes(this.help.textContent)) this.help.textContent = this.serverHelp() }
+		this.searching = true
+		update()
+		await search(s => { this.list(s); update() }, () => !this.dead)
+		this.searching = false
+		update()
 	}
 
 	input(type, hint, submit) {
@@ -45,6 +86,7 @@ export class Login {
 		this.fields = mode === SERVER ? [this.address] : mode === PASSWORD ? [this.name, this.password] : []
 		for (const i of [this.address, this.name, this.password]) { i.blur(); i.parentNode.style.display = this.fields.includes(i) ? '' : 'none' }
 		this.password.value = ''
+		this.servers.style.display = mode === SERVER ? '' : 'none'
 		this.code.style.display = mode === CODE ? '' : 'none'
 		this.buttons.textContent = ''
 		for (const [text, action] of buttons) this.buttons.appendChild(pill(text, action))
@@ -53,23 +95,30 @@ export class Login {
 	}
 
 	askServer(error) {
-		this.show(SERVER, t('your_server'), error || t('server_help'), [[t('connect'), () => this.connect()]])
-		if (!error) this.address.value = session.server.replace(/^http:\/\//, '')
+		this.show(SERVER, t('your_server'), error || this.serverHelp(), [[t('connect'), () => this.connect()]])
+		if (error) return
+		this.address.value = session.server.replace(/^http:\/\//, '')
+		this.askedAt = performance.now()
+		this.suggest()
+		this.search()
 	}
 
-	async connect() {
-		const typed = this.address.value.trim().replace(/\/+$/, '')
-		if (!typed) return
-		const server = /^https?:\/\//i.test(typed) ? typed : `http://${typed}`
+	async connect(urls = candidates(this.address.value, prefix()), typed = this.address.value.trim().replace(/\/+$/, '')) {
+		if (!urls.length) return
 		const turn = ++this.turn
 		this.help.textContent = t('connecting')
-		try {
-			const info = await api.publicInfo(server)
+		for (const url of urls) {
+			let info = null
+			try { info = await api.publicInfo(url) } catch (e) { /* se prueba la que sigue */ }
 			if (turn !== this.turn) return
-			if (!info.Id) throw new Error()
-			session.server = server
-			this.quickConnect()
-		} catch (e) { if (turn === this.turn) this.askServer(t('no_server', typed)) }
+			if (!info || !info.Id) continue
+			const used = { url, name: info.ServerName || '' }
+			session.server = url
+			session.remember(used)
+			this.list(used)
+			return this.quickConnect()
+		}
+		this.askServer(t('no_server', typed))
 	}
 
 	accept(r) {
@@ -148,7 +197,7 @@ export class Login {
 	}
 
 	key(k) {
-		const fields = this.fields.map(i => i.parentNode)
+		const fields = [...this.fields.map(i => i.parentNode), ...(this.mode === SERVER ? this.servers.children : [])]
 		if (!focused()) return focus(fields[0] || this.buttons.children[0])
 		if (hasFocus(this.buttons)) {
 			if (k === 'up') focus(fields[fields.length - 1])
@@ -160,5 +209,5 @@ export class Login {
 		if (k === 'up') focus(fields[at - 1])
 	}
 
-	remove() { this.turn++; this.password.value = ''; this.el.remove() }
+	remove() { this.dead = true; this.turn++; this.password.value = ''; this.el.remove() }
 }

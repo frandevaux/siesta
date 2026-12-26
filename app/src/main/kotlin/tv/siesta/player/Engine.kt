@@ -100,6 +100,8 @@ class Track(o: JSONObject) : Spoken {
 /** Lo que el servidor decidió para este video: directo, remux o transcodificado. */
 class Stream(val itemId: String, val sourceId: String, val session: String, val method: String, val url: String, val tracks: List<Track>, val defaultAudio: Int?) {
 	val direct get() = method == "DirectPlay"
+	/** Por qué el servidor no lo manda tal cual. */
+	val reasons get() = Uri.parse(url).getQueryParameter("TranscodeReasons").orEmpty()
 	val audio get() = tracks.filter { it.type == "Audio" && !it.external }
 	val subtitles get() = tracks.filter { it.type == "Subtitle" }
 

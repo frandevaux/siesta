@@ -55,7 +55,8 @@
 	<string name="sort_name">Name</string>
 	<string name="sort_added">Date added</string>
 	<string name="sort_released">Release date</string>
-	<string name="sort_rating">Rating</string>
+	<string name="sort_critics">Rotten Tomatoes</string>
+	<string name="sort_rating">Audience rating</string>
 	<string name="sort_random">Random</string>
 	<string name="genre">Genre</string>
 	<string name="all_genres">All</string>
@@ -66,7 +67,10 @@
 
 	<!-- Sign in -->
 	<string name="your_server">Your Jellyfin server</string>
-	<string name="server_help">Enter the address as you see it in your browser.</string>
+	<string name="server_help">Type the address of your server. The port is optional.</string>
+	<string name="server_searching">Looking for servers on your network…</string>
+	<string name="server_choose">Choose your server or type its address.</string>
+	<string name="server_trying">Will try %1$s</string>
 	<string name="connect">Connect</string>
 	<string name="connecting">Connecting…</string>
 	<string name="no_server">No Jellyfin server found at %1$s.</string>
@@ -103,6 +107,9 @@
 	<string name="speed_normal">Normal</string>
 	<string name="quality">Quality</string>
 	<string name="quality_max">Best</string>
+	<string name="play_original">original file</string>
+	<string name="play_repackaged">repackaged by the server</string>
+	<string name="play_converted">converted by the server</string>
 	<string name="picture">Picture</string>
 	<string name="zoom_original">Original</string>
 	<string name="zoom_crop">Fill and crop</string>
@@ -146,6 +153,8 @@
 	<string name="match_rate">Match the TV to the video frame rate</string>
 	<string name="account">Account</string>
 	<string name="server">Server</string>
+	<string name="refresh">Refresh library</string>
+	<string name="refreshed">Library refreshed</string>
 	<string name="sign_out">Sign out</string>
 	<string name="sign_out_ask">Sign out on this TV?</string>
 	<string name="cancel">Cancel</string>

@@ -26,9 +26,11 @@ class HttpError(val code: Int) : IOException(tr(R.string.server_answered, code))
 
 enum class Sort(val key: String, @StringRes private val text: Int) {
 	NAME("SortName", R.string.sort_name), ADDED("DateCreated,SortName", R.string.sort_added), YEAR("PremiereDate,SortName", R.string.sort_released),
-	SCORE("CommunityRating,SortName", R.string.sort_rating), RANDOM("Random", R.string.sort_random);
+	CRITICS("CriticRating,SortName", R.string.sort_critics), SCORE("CommunityRating,SortName", R.string.sort_rating), RANDOM("Random", R.string.sort_random);
 
 	val label get() = tr(text)
+	/** Los recitales y videos caseros no tienen puntaje. */
+	val rated get() = this == CRITICS || this == SCORE
 }
 
 enum class RowStyle { LANDSCAPE, POSTER, EPISODE, PERSON, SEASON }
@@ -114,7 +116,8 @@ class Api(private val session: Session, private val cache: File) {
 
 	// Sesión
 
-	suspend fun publicInfo(server: String) = JSONObject(call("GET", "$server/System/Info/Public"))
+	/** Falla si ahí no hay un Jellyfin. */
+	suspend fun publicInfo(server: String) = JSONObject(call("GET", "$server/System/Info/Public")).also { it.getString("Id") }
 
 	suspend fun quickConnectStart(): Pair<String, String> =
 		JSONObject(call("POST", url("/QuickConnect/Initiate"))).let { it.getString("Code") to it.getString("Secret") }
@@ -264,6 +267,11 @@ class Api(private val session: Session, private val cache: File) {
 			"genres" to genre, "filters" to if (unplayed) "IsUnplayed" else null, *cardParams)
 	}
 
+	/** Cambia cuando se agrega o se saca algo del servidor. Es un solo pedido chico, para repetir cada tanto. */
+	suspend fun libraryMark(): String = JSONObject(get("/Items", "userId" to session.userId, "includeItemTypes" to "Movie,Series,Episode,BoxSet,$VIDEOS",
+		"recursive" to true, "sortBy" to "DateCreated", "sortOrder" to "Descending", "limit" to 1, "enableImages" to false, "enableUserData" to false))
+		.let { "${it.optInt("TotalRecordCount")} ${it.optJSONArray("Items")?.optJSONObject(0)?.optString("Id")}" }
+
 	suspend fun genres(lib: Library): List<String> = withContext(Dispatchers.IO) {
 		items("/Genres", "userId" to session.userId, "parentId" to lib.parent, "includeItemTypes" to lib.types, "sortBy" to "SortName").map { it.name }
 	}
@@ -354,6 +362,9 @@ class Api(private val session: Session, private val cache: File) {
 			android.util.Log.w("Siesta", "No se pudo informar el avance", e)
 		}
 	}
+
+	/** El servidor corta una conversión si pasa un minuto sin noticias, por ejemplo en pausa. */
+	suspend fun keepEncoding(playSession: String) { runCatching { call("POST", url("/Sessions/Playing/Ping", "playSessionId" to playSession)) } }
 
 	/** Libera la conversión del servidor cuando no se informa el fin de la reproducción. */
 	suspend fun stopEncoding(playSession: String) {

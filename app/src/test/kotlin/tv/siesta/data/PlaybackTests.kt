@@ -34,4 +34,8 @@ class PlaybackTests : FunSpec({
 		askFile("titulo") { server.ask(it, -1) }.getString("ErrorCode") shouldBe "NoCompatibleStream"
 		server.asked shouldBe listOf("titulo", null)
 	}
+
+	test("las listas de audio entran en lo que acepta el servidor") {
+		for ((_, audio) in HLS_AUDIO) Regex("""[a-zA-Z0-9\-._,|]{0,40}""").matches(audio) shouldBe true
+	}
 })

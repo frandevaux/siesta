@@ -49,9 +49,12 @@ class HomePage(host: MainActivity) : Page(host) {
 		// Cambia solo mientras nadie toca el control y el foco está en el carrusel
 		scope.launch {
 			while (true) {
-				delay(500)
+				delay(100)
+				if (featured.size < 2 || !hero.hasFocus() || !hero.hasWindowFocus()) continue
 				val now = SystemClock.uptimeMillis()
-				if (featured.size < 2 || !hero.hasFocus() || !hero.hasWindowFocus() || now - maxOf(lastTurn, host.lastKey) < AUTO_MS) continue
+				val waited = now - maxOf(lastTurn, host.lastKey)
+				hero.setProgress(waited.toFloat() / AUTO_MS)
+				if (waited < AUTO_MS) continue
 				before = featured[index] to now
 				lastTurn = now
 				turn(1)
@@ -169,8 +172,10 @@ class HomePage(host: MainActivity) : Page(host) {
 		val item = featured[index]
 		if (delta != 0) { host.app.prefs.shownFeatured(listOf(item.id)); if (rolling?.isActive != true) extend() }
 		hero.bind(item)
-		hero.setDots(featured.size, index)
-		if (atTop && !host.navFocused && !hero.hasFocus()) hero.focus()
+		if (delta != 0) hero.setProgress(0f)
+		hero.setDots(featured.size, index, delta)
+		// Oculto (con otra pestaña o una ficha adelante) no puede pedir el foco
+		if (isShown && atTop && !host.navFocused && !hero.hasFocus()) hero.focus()
 		setBackdrop(item.backdrop)
 	}
 

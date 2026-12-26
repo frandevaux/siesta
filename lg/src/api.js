@@ -10,7 +10,9 @@ export const SORTS = [
 	{ key: 'SortName', text: 'sort_name', order: 'Ascending' },
 	{ key: 'DateCreated,SortName', text: 'sort_added' },
 	{ key: 'PremiereDate,SortName', text: 'sort_released' },
-	{ key: 'CommunityRating,SortName', text: 'sort_rating' },
+	// Los recitales y videos caseros no tienen puntaje
+	{ key: 'CriticRating,SortName', text: 'sort_critics', rated: true },
+	{ key: 'CommunityRating,SortName', text: 'sort_rating', rated: true },
 	{ key: 'Random', text: 'sort_random' },
 ]
 
@@ -65,7 +67,7 @@ const items = async (path, query) => parseItems((await get(path, { ...user(), ..
 
 // Sesión
 
-export const publicInfo = async server => (await request('GET', `${server}/System/Info/Public`, { timeout: 8000 })).json()
+export const publicInfo = async (server, timeout = 8000) => (await request('GET', `${server}/System/Info/Public`, { timeout })).json()
 export const quickConnectStart = () => post('/QuickConnect/Initiate')
 export const quickConnectReady = async secret => (await get('/QuickConnect/Connect', { secret })).Authenticated
 /** Las dos devuelven la credencial; la contraseña no se guarda en ningún lado. */
@@ -171,6 +173,15 @@ export const library = ({ types, parent }, sort = SORTS[0], genre, unplayed) => 
 	genres: genre, filters: unplayed ? 'IsUnplayed' : null,
 })
 
+/** Cambia cuando se agrega o se saca algo del servidor. Es un solo pedido chico, para repetir cada tanto. */
+export async function libraryMark() {
+	const r = await get('/Items', {
+		...user(), includeItemTypes: `Movie,Series,Episode,BoxSet,${VIDEOS}`, recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending',
+		limit: 1, enableImages: false, enableUserData: false,
+	})
+	return `${r.TotalRecordCount} ${((r.Items || [])[0] || {}).Id}`
+}
+
 export const genres = async ({ types, parent }) => (await items('/Genres', { parentId: parent, includeItemTypes: types, sortBy: 'SortName' })).map(g => g.name)
 
 export async function search(text) {
@@ -252,6 +263,9 @@ export function report(event, body) {
 		.catch(e => console.warn('No se pudo informar el avance', e))
 	return reports
 }
+
+/** El servidor corta una conversión si pasa un minuto sin noticias, por ejemplo en pausa. */
+export const keepEncoding = playSessionId => request('POST', url('/Sessions/Playing/Ping', { playSessionId })).catch(() => {})
 
 /** Libera la conversión del servidor cuando no se informa el fin de la reproducción. */
 export const stopEncoding = playSessionId =>

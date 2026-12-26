@@ -44,6 +44,12 @@ export class GridPage {
 		try {
 			const next = await api.library(this.library, this.sort, this.genre, this.unplayed)
 			if (this.dead || turn !== this.turn) return
+			// Al azar, actualizar no vuelve a barajar: lo que ya estaba queda en su lugar y lo nuevo va al final
+			if (this.sort.key === 'Random' && this.items.length) {
+				const places = new Map(this.items.map((it, i) => [it.id, i]))
+				const place = it => places.get(it.id) ?? places.size
+				next.sort((a, b) => place(a) - place(b))
+			}
 			this.empty.textContent = next.length ? '' : this.genre || this.unplayed ? t('nothing_matches') : t('nothing_yet')
 			if (sameItems(next, this.items)) return
 			const first = !this.items.length
@@ -67,7 +73,7 @@ export class GridPage {
 		filters.textContent = ''
 		const add = (text, action) => { filters.appendChild(pill(text, action)).classList.add('small') }
 		if (this.videos) add(t('shuffle'), () => host.shuffle(this.items, this.library.parent))
-		add(t('sort_button', t(this.sort.text)), () => host.choose(t('sort_by'), api.SORTS.filter(s => !this.videos || s.text !== 'sort_rating').map(s => ({
+		add(t('sort_button', t(this.sort.text)), () => host.choose(t('sort_by'), api.SORTS.filter(s => !this.videos || !s.rated).map(s => ({
 			label: t(s.text), selected: s === this.sort, action: () => { this.sort = s; saveSort(library.types, s.text); this.refilter() },
 		}))))
 		const genre = () => add(this.genre || t('genre'), () => host.choose(t('genre'), [null, ...this.genres].map(g => ({

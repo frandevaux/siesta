@@ -128,7 +128,7 @@ export class HomePage extends Page {
 		this.index = (this.index + d + n) % n
 		const { header } = this
 		header.bind(this.featured[this.index])
-		header.setDots(n, this.index)
+		header.setDots(n, this.index, d)
 		this.setBackdrop(this.featured[this.index].backdrop)
 		if (d) remember(this.featured[this.index].id)
 		this.extend()
@@ -147,7 +147,9 @@ export class HomePage extends Page {
 		const now = performance.now()
 		const { host } = this
 		if (this.featured.length < 2 || !this.current || host.covered || document.hidden || focused() !== this.header.el) return
-		if (now - Math.max(this.turned, host.touched) < AUTO) return
+		const waited = now - Math.max(this.turned, host.touched)
+		this.header.setProgress(waited / AUTO)
+		if (waited < AUTO) return
 		this.before = { item: this.featured[this.index], at: now }
 		this.turned = now
 		this.turn(1)

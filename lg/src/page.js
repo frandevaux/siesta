@@ -5,6 +5,7 @@ import { RowView } from './rows.js'
 import { decimal, t } from './texts.js'
 
 const GAP = 36
+const DOTS = 6
 
 /** Puntaje de la crítica: tomate rojo si gustó (60 o más) y verde si no. Dibujo propio, no el logo de Rotten Tomatoes. */
 function tomato(fresh) {
@@ -55,16 +56,24 @@ export class Hero {
 
 	resize(height) { this.height = height; this.el.style.height = `${height}px` }
 
-	setDots(count, now) {
-		this.dots.textContent = ''
-		// Un tramo de hasta 7 con el actual al centro; el del borde es más chico si hay más de ese lado
-		const n = Math.min(count, 7)
-		const first = Math.max(0, Math.min(now - 3, count - n))
-		for (let i = first; i < first + n; i++) {
-			const more = (i === first && first > 0) || (i === first + n - 1 && i < count - 1)
-			el(i === now ? 'dot now' : more ? 'dot more' : 'dot', this.dots)
-		}
+	/**
+	 * El carrusel no tiene fin, así que los puntos son siempre los mismos y el actual los recorre dando la vuelta: con
+	 * uno fijo en el centro parecía que no se movía. delta: cuánto se movió desde el anterior.
+	 */
+	setDots(count, now, delta = 0) {
+		const n = Math.min(count, DOTS)
+		while (this.dots.children.length > n) this.dots.lastChild.remove()
+		while (this.dots.children.length < n) el('wait', el('dot', this.dots))
+		this.dot = count <= DOTS || (!delta && !now) ? now : ((this.dot || 0) + delta + n) % n
+		;[...this.dots.children].forEach((e, i) => e.classList.toggle('now', i === this.dot))
+		if (delta) this.setProgress(0)
 		for (const a of this.arrows) a.classList.toggle('off', count < 2)
+	}
+
+	/** La barra se llena hasta que pasa solo: de 0 a 1. */
+	setProgress(amount) {
+		const e = this.dots.children[this.dot]
+		if (e) e.firstChild.style.transform = `scaleX(${Math.max(.23, Math.min(1, amount))})`
 	}
 
 	setButtons(pills) {

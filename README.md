@@ -26,12 +26,13 @@ There is also an [LG TV version](lg/README.md), which is **experimental**: it ha
 
 This is what it does on Google TV and Android TV. The LG version has [some differences](lg/README.md#differences-from-google-tv).
 
-- **Home** with what you are watching, recent additions, favorites and collections, plus a carousel that suggests different titles each time you open the app, with the critics' score if your server has it. There are tabs for movies, shows, collections and search, with filters by genre and unwatched.
+- **Home** with what you are watching, recent additions, favorites and collections, plus a carousel that suggests different titles each time you open the app, with the critics' score if your server has it. There are tabs for movies, shows, collections and search, with filters by genre and unwatched, and sorting by Rotten Tomatoes or audience rating among others.
+- **Always up to date**: what you add to the server shows up within a minute, without restarting the app. You can also refresh from Settings.
 - **Concerts and other videos**: a home video or music video library gets its own tab, named as in your server, with a button to shuffle it all. If you have several, they share a *Videos* tab.
 - **Google TV row** with what you left halfway and what was added recently, without opening the app.
 - **Shuffle**: plays a series, collection or video library in random order, endlessly, as background TV. It uses no subtitles and leaves your watched status and progress alone.
 - **Sleep timer**: stops at the end of the video or after 30, 60 or 90 minutes. If you allow it, it also turns the TV off.
-- **Direct play** whenever possible. If that fails, it asks the server to remux the file and, as a last resort, to transcode it. In direct play the app draws text, ASS and PGS subtitles itself, so turning them on does not force a transcode.
+- **Direct play** whenever possible. If that fails, it asks the server to remux the file and, as a last resort, to transcode it. The quality menu tells you which one you are watching. In direct play the app draws text, ASS and PGS subtitles itself, so turning them on does not force a transcode.
 - **In the player**: a default subtitle language (Latin American and European Spanish are separate options), subtitle size and sync, audio track selection, chapters, thumbnails while seeking, intro skipping, speed, quality and display refresh rate matching.
 
 ## Install
@@ -48,7 +49,7 @@ You need a TV or streaming device with Android 8 or later (or an LG TV with webO
 
 1. Install Downloader from Google Play and allow it to install unknown apps.
 2. Open `github.com/frandevaux/siesta/releases/latest` and pick the APK.
-3. Open Siesta, type your server address and enter the code in Jellyfin, under User → Quick Connect. If you prefer, choose "Use password".
+3. Open Siesta, choose your server (the app looks for it on your network) or type its address, and enter the code in Jellyfin, under User → Quick Connect. If you prefer, choose "Use password".
 
 **From a computer**, with debugging enabled on the TV:
 
@@ -61,7 +62,7 @@ New versions install over the old one and keep you signed in. Siesta does not up
 
 ## Permissions and privacy
 
-The app only connects to your server. It has no ads and no usage tracking.
+The app only connects to your server. While you choose one, it also looks for Jellyfin servers on your home network. It has no ads and no usage tracking.
 
 | Permission | What for |
 |---|---|

@@ -66,6 +66,7 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 		toggle(tr(R.string.match_rate), prefs.matchRate) { prefs.matchRate = it }
 		section(tr(R.string.account))
 		row(tr(R.string.server), host.app.session.server.substringAfter("://")) {}
+		row(tr(R.string.refresh), "") { host.refreshAll() }
 		row(tr(R.string.sign_out), "") {
 			host.choose(tr(R.string.sign_out_ask), listOf(
 				Option(tr(R.string.cancel), selected = true) {},

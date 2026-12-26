@@ -38,6 +38,7 @@ const server = createServer(async (q, r) => {
 		if (slow) await new Promise(r => setTimeout(r, slow))
 		return json({ Items: library().filter(i => s.get('includeItemTypes').split(',').includes(i.Type) && !(s.get('isPlayed') === 'false' && i.UserData.Played)).sort(() => Math.random() - .5).slice(0, Number(s.get('limit'))) })
 	}
+	if (p === '/Items' && s.get('limit') === '1' && s.get('sortBy') === 'DateCreated') return json({ TotalRecordCount: size, Items: [{ Id: 'm1' }] })
 	if (p === '/Items' && s.get('includeItemTypes') === 'Movie') return json({ Items: library().slice(0, 30) })
 	const one = /^\/Items\/m(\d+)$/.exec(p)
 	if (one) return json(title(Number(one[1])))
@@ -82,10 +83,22 @@ async function frosted(selector) {
 }
 
 try {
+	// Servidores de la red: la tele dice su dirección y contesta uno solo
+	await page.addInitScript(() => { window.PalmServiceBridge = class { call(uri) { if (/getStatus/.test(uri)) setTimeout(() => this.onservicecallback(JSON.stringify({ wifi: { state: 'connected', ipAddress: '192.168.1.7' } })), 50) } } })
+	await page.route('http://192.168.1.*:8096/**', route => (route.request().url().includes('//192.168.1.50:')
+		? route.fulfill({ json: { Id: 'x', ServerName: 'Casa' }, headers: { 'Access-Control-Allow-Origin': '*' } }) : route.abort()))
+	expected.push('ERR_FAILED')
+	await page.reload()
+	check('encuentra el servidor de la red', await until(() => document.querySelector('.login-servers .pill')) && await page.textContent('.login-servers') === 'Casa  ·  192.168.1.50:8096' && await help() === 'Elegí tu servidor o escribí su dirección.', await help())
+	await shot('0-servidores')
+	check('y le pone el foco', (await on()).startsWith('Casa'), await on())
+	await key('ArrowUp'); await key('Enter'); await page.keyboard.type('70')
+	check('muestra cómo se completa', await help() === 'Se va a probar 192.168.1.70:8096', await help())
+	await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace')
 	// Ingreso
-	await key('Enter'); await page.keyboard.type(`127.0.0.1:${server.address().port}`); await key('Enter')
+	await page.keyboard.type(`127.0.0.1:${server.address().port}`); await key('Enter')
 	await until(() => document.querySelector('.login-code').textContent === '123456')
-	check('código con las dos salidas', await page.evaluate(() => [...document.querySelectorAll('.login .pill')].map(e => e.textContent).join()) === 'Usar contraseña,Cambiar servidor' && await on() === 'Usar contraseña')
+	check('código con las dos salidas', await page.evaluate(() => [...document.querySelectorAll('.login-buttons .pill')].map(e => e.textContent).join()) === 'Usar contraseña,Cambiar servidor' && await on() === 'Usar contraseña')
 	await shot('1-codigo')
 	await key('ArrowRight'); check('derecha llega a Cambiar servidor', await on() === 'Cambiar servidor')
 	await key('Enter'); check('Cambiar servidor', await heading() === 'Tu servidor Jellyfin')
@@ -211,6 +224,15 @@ try {
 	await page.evaluate(() => { host.home.featured[0].id = 'm1'; host.home.sync() })
 	check('un destacado empezado retoma donde quedó', await page.evaluate(() => host.home.featured[0].positionMs) === 1500000)
 
+	// Algo nuevo en el servidor
+	const count = () => page.evaluate(() => { host.__n = 0; const real = host.changed; host.changed = function () { host.__n++; real.call(this) } })
+	await page.evaluate(() => host.checkLibrary()); await count(); await page.evaluate(() => host.checkLibrary())
+	check('sin cambios en la biblioteca no se refresca', await page.evaluate(() => host.__n) === 0)
+	size = 121; await page.evaluate(() => host.checkLibrary())
+	check('al agregarse un título se refresca', await page.evaluate(() => host.__n) === 1)
+	size = 120
+	await page.evaluate(() => host.refreshAll()); check('a mano también', await page.evaluate(() => host.__n) === 2 && await page.textContent('.toast') === 'Biblioteca actualizada')
+
 	// Carrusel sin botones
 	await reopen(); await page.waitForTimeout(400)
 	const at = () => page.evaluate(() => host.home.index)
@@ -218,11 +240,11 @@ try {
 	const dots = () => page.evaluate(() => [...document.querySelectorAll('.dot')].map(e => e.offsetWidth).join())
 	check('sin botones y un solo elemento con foco', await page.evaluate(() => !document.querySelector('.carousel .pill') && document.querySelectorAll('.on').length === 1 && document.querySelector('.on') === host.home.header.el))
 	check('con foco, el punto actual es una barra', await dots() === '52,12,12,12,12,12', await dots())
-	await key('ArrowRight', 1, 400); check('derecha: un toque, un título', await at() === 1)
-	check('siete puntos; el del borde, más chico si hay más', await dots() === '12,52,12,12,12,12,6', await dots())
+	await key('ArrowRight', 1, 600); check('derecha: un toque, un título', await at() === 1)
+	check('el actual avanza un punto', await dots() === '12,52,12,12,12,12', await dots())
 	await key('ArrowLeft', 1, 400); await key('ArrowLeft', 1, 400)
 	const L = await at()
-	check('izquierda, dando la vuelta', L === 25, String(L))
+	await page.waitForTimeout(600); check('izquierda, dando la vuelta', L === 25 && await dots() === '12,12,12,12,12,52', `${L} ${await dots()}`)
 	await idle(9000); await page.waitForTimeout(600); check('a los 9 s todavía no cambia solo', await at() === L)
 	await idle(9900); await until(L => host.home.index === L + 1, L, 3000)
 	check('a los 10 s pasa solo', await at() === L + 1)
@@ -232,7 +254,7 @@ try {
 	check('con la ficha adelante no pasa', await at() === L + 1)
 	await key('Escape', 1, 800); await key('Enter')
 	check('OK abre la ficha', await page.evaluate(() => host.top.item && host.top.item.id) === first0); await key('Escape', 1, 400)
-	await key('ArrowUp'); check('sin foco, un punto común', await dots() === '6,12,12,12,12,12,6', await dots())
+	await key('ArrowUp', 1, 600); check('sin foco, un punto común', await dots() === '12,12,12,12,12,12', await dots())
 	await idle(20000); await page.waitForTimeout(700); check('con el foco en las pestañas no pasa', await at() === L + 1)
 	await key('ArrowDown'); await idle(9600) // faltan 400 ms: alcanza para mover el puntero antes
 	await page.mouse.move(900, 300); await page.mouse.move(905, 305); await page.waitForTimeout(700)

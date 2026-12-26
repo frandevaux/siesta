@@ -2,7 +2,10 @@ package tv.siesta.ui
 
 import tv.siesta.R
 import tv.siesta.data.tr
+import android.os.SystemClock
 import android.text.InputType
+import android.text.TextUtils
+import android.util.Log
 import android.text.method.PasswordTransformationMethod
 import android.view.Gravity
 import android.view.View
@@ -11,6 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
+import androidx.core.widget.doAfterTextChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -20,8 +24,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import tv.siesta.app
 import tv.siesta.data.HttpError
+import tv.siesta.data.PORT
+import tv.siesta.data.Server
+import tv.siesta.data.ServerFinder
+import tv.siesta.data.candidates
 
-/** Dirección del servidor (a mano) y después Quick Connect o usuario y contraseña. */
+/** Dirección del servidor (encontrada en la red o a mano) y después Quick Connect o usuario y contraseña. */
 class Login(private val host: MainActivity) : LinearLayout(host) {
 	private enum class Step { SERVER, CODE, PASSWORD }
 
@@ -36,6 +44,13 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 	private val help = host.label(16f, Fonts.regular, TEXT_2, 3).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }
 	private val code = host.label(76f, Fonts.display).apply { letterSpacing = .12f }
 	private val address = field("192.168.1.10:8096", InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_GO) { connect() }
+	/** Los ya usados y los que se encuentran en la red. */
+	private val servers = LinearLayout(host).apply { orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false }
+	private val listed = ArrayList<Server>()
+	private val finder = ServerFinder(host.app.api.http)
+	private var prefix: String? = null
+	private var searching: Job? = null
+	private var askedAt = 0L
 	private val name = field(tr(R.string.username), InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, EditorInfo.IME_ACTION_NEXT) { password.requestFocus() }
 		.apply { setAutofillHints(View.AUTOFILL_HINT_USERNAME) }
 	private val password: EditText = field(tr(R.string.password), InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_GO) { enter() }
@@ -51,6 +66,7 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 		add(title, 0)
 		add(help, 14, dp(560))
 		add(address, 26, dp(420), dp(52))
+		add(servers, 16)
 		add(name, 22, dp(420), dp(52))
 		add(password, 10, dp(420), dp(52))
 		add(code, 30)
@@ -59,7 +75,49 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 			addView(main, LayoutParams(WRAP_CONTENT, dp(42)))
 			addView(other, LayoutParams(WRAP_CONTENT, dp(42)).apply { leftMargin = dp(14) })
 		}, 30)
+		// Lo que se va a probar, a la vista mientras se escribe
+		address.doAfterTextChanged {
+			if (step != Step.SERVER || !address.hasFocus()) return@doAfterTextChanged
+			val first = candidates(it.toString(), prefix).firstOrNull()
+			help.text = if (first == null) serverHelp() else tr(R.string.server_trying, first.removePrefix("http://"))
+		}
+		session.known.forEach(::list)
 		if (session.server.isEmpty()) askServer() else quickConnect()
+	}
+
+	private fun list(s: Server) {
+		if (listed.size >= 3 || listed.any { it.url == s.url }) return
+		listed += s
+		servers.addView(Pill(host, listOf(s.name, s.address).filter { it.isNotEmpty() }.joinToString("  ·  ")) { connect(listOf(s.url), s.address) }.apply {
+			maxWidth = dp(520)
+			maxLines = 1
+			ellipsize = TextUtils.TruncateAt.END
+		}, LayoutParams(WRAP_CONTENT, dp(40)).apply { topMargin = dp(10) })
+		if (step == Step.SERVER) { servers.visibility = VISIBLE; suggest() }
+	}
+
+	/** Con un servidor a la vista alcanza con OK, salvo que ya se haya tocado algo. */
+	private fun suggest() {
+		if (listed.isNotEmpty() && address.hasFocus() && address.text.isEmpty() && host.lastKey <= askedAt) servers.getChildAt(0).requestFocus()
+	}
+
+	private fun serverHelp() = tr(when {
+		listed.isNotEmpty() -> R.string.server_choose
+		searching?.isActive == true -> R.string.server_searching
+		else -> R.string.server_help
+	})
+
+	private fun search() {
+		if (searching?.isActive == true) return
+		searching = scope.launch {
+			prefix = finder.prefix()?.also { address.hint = "${it}10:$PORT" }
+			// Con la dirección a medio escribir o un aviso a la vista, el texto de ayuda no se toca
+			fun update(before: String) { if (step == Step.SERVER && help.text.toString() == before) help.text = serverHelp() }
+			val shown = tr(R.string.server_searching)
+			finder.search { list(it); update(shown) }
+			searching = null
+			update(shown)
+		}
 	}
 
 	fun destroy() = scope.cancel()
@@ -92,6 +150,7 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 		title.text = heading
 		help.text = text
 		address.visibility = if (next == Step.SERVER) VISIBLE else GONE
+		servers.visibility = if (next == Step.SERVER && listed.isNotEmpty()) VISIBLE else GONE
 		name.visibility = if (next == Step.PASSWORD) VISIBLE else GONE
 		password.visibility = name.visibility
 		password.setText("")
@@ -104,27 +163,31 @@ class Login(private val host: MainActivity) : LinearLayout(host) {
 	private fun hideKeyboard() = host.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
 
 	private fun askServer(error: String? = null) {
-		show(Step.SERVER, tr(R.string.your_server), error ?: tr(R.string.server_help), tr(R.string.connect), null)
-		address.setText(session.server.removePrefix("http://"))
-		address.post { address.requestFocus() }
+		if (error == null || searching == null) search()
+		show(Step.SERVER, tr(R.string.your_server), error ?: serverHelp(), tr(R.string.connect), null)
+		if (error == null) address.setText(session.server.removePrefix("http://"))
+		askedAt = SystemClock.uptimeMillis()
+		address.post { address.requestFocus(); suggest() }
 	}
 
 	private fun connect() {
 		val typed = address.text.toString().trim().trimEnd('/')
-		if (typed.isEmpty()) return
-		val url = if (typed.startsWith("http")) typed else "http://$typed"
+		connect(candidates(typed, prefix).ifEmpty { return }, typed)
+	}
+
+	private fun connect(urls: List<String>, typed: String) {
 		help.text = tr(R.string.connecting)
 		job?.cancel()
 		job = scope.launch {
-			try {
-				host.app.api.publicInfo(url)
+			for (url in urls) try {
+				val info = host.app.api.publicInfo(url)
 				session.server = url
+				Server(url, info.optString("ServerName")).let { session.remember(it); list(it) }
 				hasCode = true
 				hideKeyboard()
-				quickConnect()
-			} catch (e: CancellationException) { throw e } catch (e: Exception) {
-				askServer(tr(R.string.no_server, typed))
-			}
+				return@launch quickConnect()
+			} catch (e: CancellationException) { throw e } catch (e: Exception) { Log.i("Siesta", "Sin servidor en una dirección: ${e.javaClass.simpleName}") }
+			askServer(tr(R.string.no_server, typed))
 		}
 	}
 

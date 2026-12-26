@@ -14,6 +14,8 @@ const AUTO = ['Intro', 'Recap', 'Commercial']
 const SKIPPABLE = [...AUTO, 'Outro', 'Preview']
 const OPEN_TIMEOUT = 25000
 const AT_END = -1
+/** MediaError.MEDIA_ERR_NETWORK */
+const NETWORK = 2
 
 const toTrack = o => ({
 	index: o.Index, type: o.Type, language: o.Language || null, title: o.DisplayTitle || o.Language || t('track_n', o.Index),
@@ -39,6 +41,7 @@ async function resolve(id, startMs, audio, subtitle, mode, bitrate, file) {
 	if (!source) throw new Error(t('no_video_file'))
 	const tracks = (source.MediaStreams || []).map(toTrack)
 	const s = {
+		reasons: (/[?&]TranscodeReasons=([^&]*)/i.exec(source.TranscodingUrl || '') || [])[1] || '',
 		itemId: id, sourceId: source.Id, session: info.PlaySessionId,
 		audio: tracks.filter(t => t.type === 'Audio' && !t.external),
 		subtitles: tracks.filter(t => t.type === 'Subtitle'),
@@ -61,6 +64,8 @@ export class Player {
 		Object.assign(this, { queue: ids, ambient, close, changed })
 		this.index = 0
 		this.failures = 0
+		/** Cortes de red seguidos. */
+		this.cuts = 0
 		this.item = this.next = this.stream = this.segment = null
 		this.segments = []
 		this.segmentUntil = 0
@@ -135,7 +140,7 @@ export class Player {
 			this.pending = null
 		})
 		on('playing', () => {
-			this.failures = 0
+			this.failures = this.cuts = 0
 			this.spin(false)
 			// Algunas teles ignoran la posición pedida antes de empezar
 			if (!this.seeked) { this.seeked = true; if (Math.abs(v.currentTime * 1000 - startMs) > 15000) v.currentTime = startMs / 1000 }
@@ -200,6 +205,7 @@ export class Player {
 	async start(id, startMs, wanted = api.DIRECT) {
 		const mode = wanted === api.DIRECT && needsRemux(id) ? api.REMUX : wanted
 		const turn = ++this.turn
+		clearTimeout(this.retrying)
 		this.loading = true
 		this.spin(true)
 		const fresh = !this.item || this.item.id !== id
@@ -229,7 +235,7 @@ export class Player {
 			this.stream = s
 			this.mode = mode
 			this.loading = false
-			console.info(`${it.name}: ${s.method}${this.ambient ? ` (mezcla ${this.index + 1}/${this.queue.length})` : ''}`)
+			console.info(`${it.name}: ${s.method} ${s.direct ? '' : s.reasons}${this.ambient ? ` (mezcla ${this.index + 1}/${this.queue.length})` : ''}`)
 			this.title.textContent = it.name
 			this.subtitle.textContent = it.isEpisode ? [it.seriesName, it.episodeCode].filter(Boolean).join('  ·  ') : it.year || ''
 			this.updateButtons()
@@ -240,6 +246,8 @@ export class Player {
 			if (turn !== this.turn) return
 			console.error('No se pudo abrir', e)
 			this.loading = false
+			// fetch avisa así que no hubo conexión; un error del servidor trae su código
+			if (!fresh && !e.code && e instanceof TypeError && this.waitNetwork(() => this.start(id, startMs, mode))) return
 			this.fail(e.message)
 		}
 	}
@@ -255,8 +263,19 @@ export class Player {
 	/** Si falla, se le pide al servidor primero que lo reempaquete y después que lo recodifique. */
 	failed(error) {
 		console.error('Error de reproducción', error && error.code, error && error.message)
+		if (error && error.code === NETWORK) { if (!this.waitNetwork(() => this.restart())) this.fail(t('no_connection')); return }
 		if (this.mode < api.TRANSCODE) this.restart(this.mode + 1)
 		else this.fail(t('unsupported'))
+	}
+
+	/** Un corte de red no es un problema del video: se espera y se pide otra vez igual, sin cargar al servidor con una conversión. */
+	waitNetwork(again) {
+		if (++this.cuts > 5) return false
+		console.info(`Sin red, intento ${this.cuts}`)
+		this.pending = this.position // al soltar el video se perdería dónde iba
+		this.spin(true)
+		this.retrying = setTimeout(again, 3000)
+		return true
 	}
 
 	fail(why) {
@@ -342,13 +361,15 @@ export class Player {
 
 	report(event) {
 		const s = this.stream
-		if (!s || (event === STOPPED && !this.reporting)) return
+		if (!s) return
+		// Si no llegó a empezar no hay un final para informar, pero la conversión ya está en marcha
+		const silent = this.ambient || (event === STOPPED && !this.reporting)
 		this.reporting = event !== STOPPED
-		if (this.ambient) {
-			if (event === STOPPED && !s.direct) api.stopEncoding(s.session)
+		this.lastReport = Date.now()
+		if (silent) {
+			if (!s.direct) event === STOPPED ? api.stopEncoding(s.session) : api.keepEncoding(s.session)
 			return
 		}
-		this.lastReport = Date.now()
 		const sent = api.report(event, {
 			ItemId: s.itemId, MediaSourceId: s.sourceId, PlaySessionId: s.session,
 			PositionTicks: Math.round(this.position * TICKS_PER_MS),
@@ -378,7 +399,8 @@ export class Player {
 			this.skip.classList.toggle('hidden', !show)
 			if (show) focus(this.skip)
 		}
-		if (this.reporting && !this.paused && now - this.lastReport > 5000) this.report(PROGRESS)
+		// También en pausa: si no, el servidor corta la conversión al minuto y da por terminada la reproducción a los cinco
+		if (this.reporting && now - this.lastReport > (this.paused ? 15000 : 5000)) this.report(PROGRESS)
 		if (this.visible) this.drawLine()
 	}
 
@@ -627,7 +649,7 @@ export class Player {
 				label: v === 1 ? t('speed_normal') : `${decimal(v)}×`, selected: v === this.speed,
 				action: () => { this.speed = v; if (this.video) this.video.playbackRate = v },
 			})))),
-			plain(t('quality'), () => this.openPanel(t('quality'), qualities().map(([label, v]) => ({
+			plain(t('quality'), () => this.openPanel([t('quality'), this.stream && t({ DirectPlay: 'play_original', DirectStream: 'play_repackaged', Transcode: 'play_converted' }[this.stream.method])].filter(Boolean).join('  ·  '), qualities().map(([label, v]) => ({
 				label, selected: v === this.mbps, action: () => { if (v !== this.mbps) { this.mbps = v; this.restart(api.DIRECT) } },
 			})))),
 			plain(t('picture'), () => this.openPanel(t('picture'), [[t('zoom_original'), 'contain'], [t('zoom_crop'), 'cover'], [t('zoom_stretch'), 'fill']].map(([label, v]) => ({
@@ -693,7 +715,7 @@ export class Player {
 		this.dead = true
 		this.turn++
 		clearInterval(this.timer)
-		for (const t of [this.hiding, this.commit, this.opening]) clearTimeout(t)
+		for (const t of [this.hiding, this.commit, this.opening, this.retrying]) clearTimeout(t)
 		this.release()
 		this.clearTiles()
 		this.el.remove()

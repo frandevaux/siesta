@@ -104,6 +104,7 @@ const host = {
 		if (this.login) return
 		if (this.player) this.closePlayer()
 		session.logout()
+		this.mark = null
 		api.forgetHome()
 		for (const p of this.all) { p.destroy(); p.el.remove() }
 		this.home = null
@@ -189,6 +190,25 @@ const host = {
 	},
 	/** Cambió algo del usuario (avance, visto): se refrescan las pantallas. */
 	changed() { if (session.loggedIn) for (const p of this.all) p.refresh() },
+
+	/** Si en el servidor se agregó o se sacó algo, se refrescan las pantallas. */
+	async checkLibrary() {
+		if (document.hidden || this.covered || !session.loggedIn) return
+		const { token } = session
+		const now = await api.libraryMark()
+		if (session.token !== token) return
+		const before = this.mark
+		this.mark = now
+		if (before && before !== now) this.changed()
+	},
+	/** Pedido a mano, desde Ajustes. */
+	async refreshAll() {
+		try {
+			this.mark = await api.libraryMark()
+			this.changed()
+			toast(t('refreshed'))
+		} catch (e) { toast(t('no_connection')) }
+	},
 
 	choose(title, options) {
 		this.closePanel()
@@ -316,5 +336,8 @@ document.addEventListener('visibilitychange', () => {
 detect()
 if (!tv.onTv) window.host = host // para las pruebas en el navegador
 host.begin()
+const check = () => host.checkLibrary().catch(() => {})
+check()
+setInterval(check, 60000)
 // Con la tipografía cargada los botones cambian de ancho
 document.fonts.ready.then(() => { for (const p of host.all) if (p.header && p.header.align) p.header.align(); else if (p.scrollTo) p.scrollTo(p.y) })
