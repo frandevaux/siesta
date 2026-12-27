@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/frandevaux/siesta/tizen" version="0.8.0" viewmodes="maximized">
+	<tizen:application id="SiestaJfin.Siesta" package="SiestaJfin" required_version="5.5"/>
+	<tizen:profile name="tv-samsung"/>
+	<name>Siesta</name>
+	<description>Lightweight client for Jellyfin</description>
+	<author href="https://github.com/frandevaux/siesta">Siesta</author>
+	<icon src="icon.png"/>
+	<content src="index.html"/>
+	<feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+	<!-- El servidor lo elige cada uno: puede estar en cualquier dirección -->
+	<access origin="*" subdomains="true"/>
+	<!-- Hablar con el servidor -->
+	<tizen:privilege name="http://tizen.org/privilege/internet"/>
+	<!-- Teclas multimedia del control -->
+	<tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+	<!-- Modelo y resolución del panel -->
+	<tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+	<!-- IP de la tele, para buscar servidores en su red -->
+	<tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+	<tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
+</widget>

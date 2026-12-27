@@ -1,0 +1,35 @@
+Siesta para Samsung - cliente no oficial de Jellyfin para televisores con Tizen
+Copyright (C) 2026 Los autores de Siesta
+
+Este programa es software libre: se puede redistribuir y modificar según los
+términos de la Licencia Pública General de GNU, versión 3 o (a elección)
+cualquier versión posterior. Se distribuye SIN NINGUNA GARANTÍA. Ver LICENSE.
+Código fuente: https://github.com/frandevaux/siesta (carpetas tizen y lg)
+
+--------------------------------------------------------------------------------
+Código derivado
+
+- La mayor parte de la app es la versión para LG (carpeta lg). Sus módulos player.js y
+  profile.js parten de la versión para Android TV de Siesta, que en esos archivos adapta partes
+  de DUNE y de Jellyfin for Android TV.
+- tizen/src/profile.js: sigue además las reglas para Tizen de jellyfin-web.
+
+DUNE - Jellyfin Android TV Client
+Copyright (C) 2023-2025 Sam42a
+https://github.com/Sam42a/DUNE
+
+Jellyfin for Android TV
+Copyright (C) 2017-2025 Jellyfin Contributors
+https://github.com/jellyfin/jellyfin-androidtv
+
+Jellyfin Web
+Copyright (C) Jellyfin Contributors
+https://github.com/jellyfin/jellyfin-web
+
+Los tres se distribuyen bajo la GPL versión 2; DUNE y Jellyfin Web indican "o cualquier
+versión posterior".
+
+--------------------------------------------------------------------------------
+Tipografía
+
+- Inter    OFL-1.1    https://rsms.me/inter (fonts/INTER-LICENSE.txt)
