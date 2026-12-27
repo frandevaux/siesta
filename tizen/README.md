@@ -47,6 +47,8 @@ If the TV answers `App install fail`, the usual cause is the certificate: check 
 - The sleep timer stops the video but does not fade the volume first: AVPlay has no volume of its own.
 - Samsung has no Dolby Vision. Files with an HDR10 or HLG base layer are shown in HDR; those without one (profile 5) are converted by the server. It has no DTS either: the server converts it, like TrueHD and FLAC.
 - If you switch to another app or input, the original file waits for you for 15 minutes. If the server is converting it, playback closes and the position is saved.
+- If a video doesn't start, or gets stuck without the TV reporting it, it is requested again; if that doesn't help, it closes with a message and your position is saved.
+- *Settings → Diagnostics* shows the model, how the last playback went and the latest problems, without your server, your user or what you watched.
 - Back on the home screen asks before leaving, as Samsung requires.
 
 ## What has and has not been tested
@@ -55,7 +57,7 @@ If the TV answers `App install fail`, the usual cause is the certificate: check 
 
 **Nothing has been tested on a real TV**, including: installing the signed package, actual playback (MKV, HLS, HDR, 4K), video showing behind the controls, switching audio tracks, waiting in the background, the on-screen keyboard, performance and finding servers on the network.
 
-If you try it, tell us how it went in [Issues](https://github.com/frandevaux/siesta/issues), with the model and year.
+If you try it, tell us how it went in [Issues](https://github.com/frandevaux/siesta/issues), with the TV's year and a photo of *Settings → Diagnostics*.
 
 ## Permissions
 
@@ -77,13 +79,13 @@ npm run package    # creates dist/siesta-samsung.wgt, unsigned
 
 To sign it without unzipping anything, use `dist/app` as the folder.
 
-The code is that of [`lg/src`](../lg/src). When a module also exists in `tizen/src`, it replaces the LG one: `tv.js` (remote control and TV data), `video.js` (AVPlay), `player.js` (background), `profile.js` (formats) and the extra texts.
+The code is that of [`lg/src`](../lg/src). When a module also exists in `tizen/src`, it replaces the LG one: `tv.js` (remote control and TV data), `video.js` (AVPlay), `player.js` (background and stalls), `profile.js` (formats), `settings.js` (diagnostics) and the extra texts.
 
 | Command | What it tests |
 |---|---|
 | `npm test` | Format support by year, keys, texts and `config.xml` |
 | `npm run e2e:tv` | Remote control, on-screen keyboard, leaving the app (needs ffmpeg) |
-| `npm run e2e:avplay` | Order of AVPlay calls, seeking, audio, background and errors (needs ffmpeg) |
+| `npm run e2e:avplay` | Order of AVPlay calls, seeking, audio, background, errors, stalls and diagnostics (needs ffmpeg) |
 | `npm run e2e:lg` | The LG tests on this version; one of them uses the [public Jellyfin demo](https://demo.jellyfin.org) (needs ffmpeg) |
 | `npm run e2e:engines -- PATH` | The screens in an old Chromium; see `test/engines.mjs` |
 

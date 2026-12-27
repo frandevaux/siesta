@@ -2,3 +2,10 @@
 /* Samsung. AVPlay dibuja el video en un plano detrás de la página, que ahí tiene que ser transparente */
 .player object { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none }
 html.video, html.video body { background: transparent }
+
+/* El diagnóstico entra en una sola pantalla, para sacarle una foto */
+.diagnostics .settings-list { width: 1720px; padding: 28px 0 }
+.diagnostics .settings-section { margin: 14px 28px 8px; font-size: 22px }
+.diagnostics .setting { height: auto; min-height: 52px; padding: 6px 28px; margin-bottom: 6px; border-radius: 14px; font-size: 24px }
+.diagnostics .setting .name { flex: none; width: 380px }
+.diagnostics .setting .value { flex: 1; min-width: 0; font-size: 24px; text-align: right; overflow-wrap: break-word }

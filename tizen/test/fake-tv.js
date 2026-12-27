@@ -20,6 +20,8 @@ window.fakeTv = function (options) {
 
 	/** Un error de los que AVPlay avisa por su cuenta. */
 	tv.break = name => say('onerror', name)
+	/** Se traba sin avisar. */
+	tv.freeze = () => video.pause()
 	const list = () => (o.tracks || ['und']).map((language, i) => ({ type: 'AUDIO', index: i + 1, extra_info: JSON.stringify({ language, channels: '2', fourCC: 'AACL' }) }))
 	const real = {
 		open(u) { url = u; start = 0; track = 0; tv.state = 'IDLE' },
@@ -30,6 +32,7 @@ window.fakeTv = function (options) {
 		prepareAsync(ok, bad) {
 			const n = ++serial
 			busy = 'prepareAsync'
+			if (tv.hang) return // nunca contesta
 			if (start && !o.idleSeek) { busy = ''; return setTimeout(() => bad(error('InvalidStateError'))) }
 			say('onbufferingstart')
 			video = document.createElement('video')
@@ -59,7 +62,7 @@ window.fakeTv = function (options) {
 			v.addEventListener('playing', tell)
 			v.addEventListener('timeupdate', tell)
 		},
-		play() { tv.state = 'PLAYING'; video.play().catch(() => {}) },
+		play() { tv.state = 'PLAYING'; if (!tv.stuck) video.play().catch(() => {}) },
 		pause() { tv.state = 'PAUSED'; video.pause() },
 		seekTo(ms, ok, bad) {
 			// Preguntas frecuentes de Samsung: no sirve para ir al instante cero
@@ -83,7 +86,7 @@ window.fakeTv = function (options) {
 		getDuration: () => (video && isFinite(video.duration) ? Math.round(video.duration * 1000) : 0),
 		getCurrentTime: () => (video ? Math.round(video.currentTime * 1000) : 0),
 		getTotalTrackInfo: () => [{ type: 'VIDEO', index: 0, extra_info: '{"fourCC":"H264","Width":"640","Height":"360"}' }, ...list()],
-		getCurrentStreamInfo: () => [{ type: 'VIDEO', index: 0, extra_info: '{}' }, list()[track]],
+		getCurrentStreamInfo: () => [{ type: 'VIDEO', index: 0, extra_info: '{"fourCC":"H264","Width":"640","Height":"360"}' }, list()[track]],
 		setSelectTrack(type, index) { if (tv.failTrack) throw error('UnknownError'); track = index - 1 },
 		suspend() { asleep = true; tv.wasPlaying = tv.state === 'PLAYING'; video.pause() },
 		restoreAsync(u, time, prepare, ok, bad) {

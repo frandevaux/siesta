@@ -93,13 +93,7 @@ export function newVideo(startMs = 0) {
 					begin()
 					emit('timeupdate')
 				},
-				onstreamcompleted: () => {
-					if (gone || ended) return
-					ended = true
-					playing = false
-					saver(true)
-					emit('ended')
-				},
+				onstreamcompleted: view.finish,
 				onerror: fail,
 			})
 			av.setDisplayRect(0, 0, 1920, 1080)
@@ -229,6 +223,18 @@ export function newVideo(startMs = 0) {
 		zoom = mode
 		if (url && !gone && !asleep && state() !== 'NONE') quietly(() => av.setDisplayMethod(MODES[mode]))
 	}
+	view.finish = () => {
+		if (gone || ended) return
+		ended = true
+		playing = false
+		saver(true)
+		emit('ended')
+	}
+	/** Lo que la tele dice que está reproduciendo, para el diagnóstico: "H264 1920×1080 · AC3". */
+	view.describe = () => (quietly(() => av.getCurrentStreamInfo()) || []).filter(s => /VIDEO|AUDIO/.test(s.type)).map(s => {
+		const { fourCC, Width, Height } = quietly(() => JSON.parse(s.extra_info)) || {}
+		return [fourCC, Width && Height && `${Width}×${Height}`].filter(Boolean).join(' ')
+	}).filter(Boolean).join(' · ')
 	/** Suelta el decodificador, como load() sin dirección en un <video>. */
 	view.load = () => {
 		if (gone) return

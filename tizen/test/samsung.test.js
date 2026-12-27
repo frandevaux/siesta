@@ -70,7 +70,7 @@ test('textos: los de LG más los propios, en los dos idiomas', () => {
 
 test('se comparte todo con LG menos lo propio de la tele', () => {
 	const main = fileURLToPath(new URL('../../lg/src/main.js', import.meta.url))
-	for (const f of ['tv.js', 'player.js', 'profile.js', 'video.js', 'texts/es.js', 'texts/en.js']) assert.ok(samsungModule(`./${f}`, main), f)
+	for (const f of ['tv.js', 'player.js', 'profile.js', 'video.js', 'settings.js', 'texts/es.js', 'texts/en.js']) assert.ok(samsungModule(`./${f}`, main), f)
 	for (const f of ['api.js', 'login.js', 'servers.js', 'dom.js', 'subtitles.js']) assert.equal(samsungModule(`./${f}`, main), null, f)
 	assert.equal(samsungModule('./player.js', fileURLToPath(new URL('../src/x.js', import.meta.url))), null)
 	tv.ip = '192.168.1.7'

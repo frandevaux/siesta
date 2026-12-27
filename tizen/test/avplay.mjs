@@ -4,7 +4,7 @@ import { serve } from './server.mjs'
 
 const server = await serve()
 const { log } = server
-const { page, until, check, expected, remote, fail, end } = await start('avplay', { server: server.url, token: 't', user: 'u' }, 'es-AR', { tracks: ['eng', 'spa', 'por'] })
+const { page, until, check, expected, remote, shot, fail, end } = await start('avplay', { server: server.url, token: 't', user: 'u' }, 'es-AR', { tracks: ['eng', 'spa', 'por'] })
 expected.push('Error de reproducción')
 const play = (id, positionMs = 0) => page.evaluate(([id, positionMs]) => { fake.calls.length = 0; host.play({ id, type: 'Movie', positionMs }) }, [id, positionMs])
 const running = s => until(s => host.player && host.player.reporting && fake.state === 'PLAYING' && host.player.position > s * 1000, s)
@@ -101,6 +101,51 @@ try {
 	await close()
 	await play('a'); await page.evaluate(() => host.closePlayer()); await page.waitForTimeout(500)
 	check('salir antes de que abra no deja nada andando', await page.evaluate(() => fake.state === 'NONE' && !document.querySelector('video,object')))
+
+	// Trabas sin aviso
+	await page.evaluate(() => { const real = performance.now.bind(performance); window.ahead = 0; performance.now = () => real() + ahead })
+	const later = async s => { await page.waitForTimeout(700); await page.evaluate(s => { ahead += s * 1000 }, s); await page.waitForTimeout(700) }
+	const spinning = () => page.evaluate(() => !!document.querySelector('.spinner.show'))
+	const said = () => page.evaluate(() => document.querySelector('.toast').textContent)
+	await play('a', 20000); await running(20.5); let n = log.infos.length
+	await page.evaluate(() => fake.freeze()); await later(9)
+	check('trabado sin aviso: muestra que está cargando', await spinning() && log.infos.length === n)
+	await later(25)
+	check('y lo pide otra vez igual, en el mismo lugar', await running(20.3) && log.infos.length === n + 1 && log.infos[n].EnableDirectPlay && !(await spinning()), `${log.infos.length - n}`)
+	await page.evaluate(() => host.player.toggle()); await later(120)
+	check('en pausa no es una traba', log.infos.length === n + 1 && await page.evaluate(() => host.player.paused))
+	await page.evaluate(() => { host.player.toggle() }); await running(20.3)
+	await hide(true); await page.evaluate(() => { ahead += 120000 }); await hide(false); await page.waitForTimeout(700)
+	check('volver de otra app tampoco', log.infos.length === n + 1 && await running(20.3))
+	await page.evaluate(() => { fake.stuck = true; fake.freeze() })
+	for (let i = 0; i < 4 && await page.evaluate(() => !!host.player); i++) { await later(31); await until(() => !host.player || host.player.reporting) }
+	check('si sigue trabado, avisa y cierra', await page.evaluate(() => !host.player && fake.state === 'NONE') && /se trabó/.test(await said()), await said())
+	await page.evaluate(() => { fake.stuck = false })
+	await play('a', 110000); await running(110); await page.evaluate(() => host.player.seek(119000)); await running(119); n = log.infos.length
+	await page.evaluate(() => fake.freeze()); await later(31)
+	check('trabado en el final, termina', await page.evaluate(() => !host.player) && log.infos.length === n)
+	await page.evaluate(() => { fake.hang = true }); n = log.infos.length
+	await page.evaluate(() => host.play({ id: 'a', type: 'Movie', positionMs: 0 })); await until(() => host.player && host.player.video)
+	await page.evaluate(() => host.player.restart(1)); await until(() => !host.player.loading && host.player.mode === 1)
+	await later(50); check('una conversión que tarda tiene un minuto', await page.evaluate(() => host.player.mode === 1))
+	await later(12); check('si no arranca, prueba con otra forma', await until(() => !host.player.loading && host.player.mode === 2))
+	await later(62); check('y si tampoco, avisa y cierra', await page.evaluate(() => !host.player) && /no arrancó/.test(await said()), await said())
+	await page.evaluate(() => { fake.hang = false })
+
+	// Diagnóstico
+	await play('a', 20000); await running(20); await close()
+	await page.evaluate(() => { Promise.reject(new Error('falló http://192.168.1.50:1234/x?ApiKey=secreto en 192.168.1.50')) }); expected.push('falló')
+	await page.evaluate(() => host.showTab('tab_settings'))
+	await page.evaluate(() => { host.top.at(host.top.rows.length - 1) }); await remote(13)
+	const text = await page.evaluate(() => document.querySelector('.diagnostics').innerText)
+	check('muestra tele, última reproducción y problemas', ['Samsung QN55Q80CAGXZD', 'Tizen 8', '4K', 'archivo original', 'arrancó en', 'H264 640×360', 'se trabó', 'no arrancó', 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT'].every(x => text.includes(x)), text)
+	check('sin direcciones, credenciales ni títulos', !/192\.168|127\.0|secreto|ApiKey|Película/.test(text + await page.evaluate(() => localStorage.getItem('diagnostics'))), text)
+	check('entra en una pantalla', await page.evaluate(() => { const e = document.querySelector('.diagnostics'); return e.scrollHeight <= e.clientHeight && [...e.querySelectorAll('.setting')].every(r => r.scrollWidth <= r.clientWidth) }), await page.evaluate(() => `${document.querySelector('.diagnostics').scrollHeight}`))
+	await shot('diagnostico')
+	await page.evaluate(() => host.top.at(host.top.rows.length - 1)); await remote(13)
+	check('se puede borrar', await page.evaluate(() => /Ninguno/.test(document.querySelector('.diagnostics').innerText)))
+	await remote(10009)
+	check('Volver deja en la misma fila de Ajustes', await page.evaluate(() => host.pages.length === 1 && document.querySelector('.on').textContent) === 'Diagnóstico')
 } catch (e) { fail(e) }
 server.close()
 await end()

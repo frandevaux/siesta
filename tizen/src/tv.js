@@ -1,5 +1,6 @@
 import { session } from '../../lg/src/prefs.js'
 import { t } from '../../lg/src/texts.js'
+import { missing, watchErrors } from './diagnostics.js'
 
 /** Lo propio de Samsung. En un navegador común todo esto queda en los valores por defecto. */
 const version = Number((/Tizen (\d+\.\d+)/.exec(navigator.userAgent) || [])[1]) || 0
@@ -29,11 +30,12 @@ const DONE = 65376, CANCEL = 65385, BACK = 10009
 
 /** Cada dato se pide por separado: que un modelo no tenga uno no puede dejar sin los otros. */
 function ask(what, f) {
-	try { return f() } catch (e) { console.warn(`Sin ${what}`, e && e.name) }
+	try { return f() } catch (e) { missing.add(what); console.warn(`Sin ${what}`, e && e.name) }
 }
 
 export function detect() {
 	const { tizen, webapis } = window
+	watchErrors()
 	session.deviceName = 'Samsung TV'
 	if (tizen) {
 		tv.version = parseFloat(ask('versión de Tizen', () => tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version'))) || tv.version
