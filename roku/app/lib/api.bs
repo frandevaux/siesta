@@ -115,8 +115,7 @@ function job_discover(_p as object) as object
 		while last < 254 and pending.Count() < 24
 			last++
 			url = `http://${prefix}${last}:${JELLYFIN_PORT}`
-			transfer = newTransfer(url + "/System/Info/Public", port)
-			if transfer.AsyncGetToString() then pending[transfer.GetIdentity().ToStr()] = { transfer: transfer, url: url, since: CreateObject("roTimespan") }
+			probe(pending, url, port)
 		end while
 		msg = Wait(200, port)
 		if Type(msg) = "roUrlEvent"
@@ -127,11 +126,12 @@ function job_discover(_p as object) as object
 				if msg.GetResponseCode() = 200 then announce(found, url, parsed(msg.GetString()))
 			end if
 		else if Type(msg) = "roSocketEvent" and udp.IsReadable()
-			info = parsed(udp.ReceiveStr(2048))
-			if info <> invalid and info.Address <> invalid
-				real = publicInfo(trimSlashes(info.Address), 1500)
-				if real <> invalid then announce(found, real.url, { Id: info.Id, ServerName: real.name })
-			end if
+			' Se comprueba sin esperar: en Docker suelen anunciar una dirección a la que no se llega, y las demás seguirían
+			' corriendo su plazo
+			while udp.IsReadable()
+				info = parsed(udp.ReceiveStr(2048))
+				if info <> invalid and info.Address <> invalid then probe(pending, trimSlashes(info.Address), port)
+			end while
 		end if
 		' Una dirección donde no hay nada no contesta: se la abandona
 		for each id in pending.Keys()
@@ -144,6 +144,11 @@ function job_discover(_p as object) as object
 	udp.Close()
 	return {}
 end function
+
+sub probe(pending as object, url as string, port as object)
+	transfer = newTransfer(url + "/System/Info/Public", port)
+	if transfer.AsyncGetToString() then pending[transfer.GetIdentity().ToStr()] = { transfer: transfer, url: url, since: CreateObject("roTimespan") }
+end sub
 
 sub announce(found as object, url as string, info as dynamic)
 	if info = invalid or info.Id = invalid or found.DoesExist(info.Id) then return

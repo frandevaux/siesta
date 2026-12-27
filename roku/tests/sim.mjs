@@ -14,8 +14,17 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const KEYS = { back: 0, up: 2, down: 3, left: 4, right: 5, OK: 6, replay: 7, rewind: 8, fastforward: 9, options: 10, play: 13 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-// Copia del canal cuyo programa principal, además, cuenta los textos que se ven.
-function probed() {
+// Cambia una línea del canal copiado; si el código cambió y no la encuentra, corta: nunca sigue sin el cambio.
+function patch(dir, file, from, to) {
+	const at = path.join(dir, file)
+	const code = fs.readFileSync(at, 'utf8')
+	if (code.split(from).length !== 2) throw new Error(`${file} cambió: no se encontró una sola vez ${from}`)
+	fs.writeFileSync(at, code.replace(from, () => to))
+}
+
+// Copia del canal cuyo programa principal, además, cuenta los textos que se ven. Con network (ver network.mjs) todos los
+// pedidos y la difusión van a una red de mentira en esta máquina. fast acorta las esperas: { minute } en ms.
+function probed({ network, fast = {} }) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'siesta-sim-'))
 	fs.cpSync(path.join(root, 'dist/app'), dir, { recursive: true })
 	const main = path.join(dir, 'source/main.brs')
@@ -35,15 +44,20 @@ function seen(node, list, opacity)
     return list
 end function
 `)
+	if (network) {
+		patch(dir, 'lib/http.brs', 'transfer.SetUrl(url)', `transfer.SetUrl("${network.url}/" + url.replace("://", "/"))`)
+		patch(dir, 'lib/api.brs', '255.255.255.255:7359', `127.0.0.1:${network.udp}`)
+	}
+	if (fast.minute) patch(dir, 'ui/player.brs', 'minutes * 60000', `minutes * ${fast.minute}`)
 	return dir
 }
 
-export async function launch({ registry = {}, locale = 'es_MX', verbose = !!process.env.VERBOSE, video = {} } = {}) {
-	const dir = probed()
+export async function launch({ network, fast, registry = {}, locale = 'es_MX', verbose = !!process.env.VERBOSE, video = {} } = {}) {
+	const dir = probed({ network, fast })
 	const device = {
 		developerId: 'siesta', friendlyName: 'Roku de prueba', deviceModel: '4802X', clientId: '00000000-0000-4000-8000-000000000001',
 		// Sin una IP de red doméstica la app no recorre la red
-		localIps: ['eth1,127.0.0.1'], locale, displayMode: '1080p', customFeatures: [], extensions: new Map([[brs.SupportedExtension.SceneGraph, 'brs-sg.node.js']]),
+		localIps: [network ? 'eth1,192.168.1.77' : 'eth1,127.0.0.1'], locale, displayMode: '1080p', customFeatures: [], extensions: new Map([[brs.SupportedExtension.SceneGraph, 'brs-sg.node.js']]),
 		audioCodecs: ['aac', 'ac3', 'eac3', 'mp3', 'flac'], videoFormats: new Map([['codecs', ['mpeg4 avc', 'hevc', 'vp9']], ['containers', ['mp4', 'mkv', 'hls', 'ts']]]),
 		registry: new Map(Object.entries(registry).map(([k, v]) => [`siesta.siesta.${k}`, JSON.stringify({ v })])), assets: new ArrayBuffer(0)
 	}
