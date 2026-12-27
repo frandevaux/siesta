@@ -1,0 +1,74 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/lib/subtitles.bs"
+
+' Subtítulos de texto dibujados por la app: así se eligen el tamaño y la sincronización, y no se tocan los de Roku. Las
+' etiquetas de Roku no tienen contorno: se repite el texto en negro alrededor.
+class SubtitleView
+	private root as object
+	private cues = [] as object
+	private bottom as object
+	private top as object
+	private shown = "" as string
+
+	sub new(parent as object, scale as float)
+		m.root = group(parent)
+		m.bottom = m.block(scale, "bottom")
+		m.top = m.block(scale, "top")
+		m.place(false, false, false)
+	end sub
+
+	private function block(scale as float, align as string) as object
+		frame = group(m.root)
+		size = CInt(54 * scale)
+		words = []
+		for each at in [[-3, 0], [3, 0], [0, -3], [0, 3], [3, 5]]
+			words.Push(label(frame, at[0], at[1], "semibold", size, "0x000000CC", { width: 1600, height: 600, horizAlign: "center", vertAlign: align, wrap: true, lineSpacing: 0 }))
+		end for
+		words.Push(label(frame, 0, 0, "semibold", size, "0xFFFFFFFF", { width: 1600, height: 600, horizAlign: "center", vertAlign: align, wrap: true, lineSpacing: 0 }))
+		return { frame: frame, words: words }
+	end function
+
+	' Nada los tapa: suben con los controles o con el botón de saltar, y con un panel van a su izquierda.
+	sub place(controls as boolean, skip as boolean, beside as boolean)
+		margin = 76
+		if controls then margin = 362 else if skip then margin = 208
+		x = beside ? 96 : 160
+		w = beside ? 1000 : 1600
+		m.bottom.frame.translation = [x, 1080 - margin - 600]
+		m.top.frame.translation = [x, 60]
+		for each part in [m.bottom, m.top]
+			for each l in part.words
+				if l.width <> w then l.width = w
+			end for
+		end for
+	end sub
+
+	sub hide(on as boolean)
+		m.root.visible = not on
+	end sub
+
+	sub setCues(cues as object)
+		m.cues = cues
+		m.write({ bottom: "", top: "" })
+	end sub
+
+	function has() as boolean
+		return m.cues.Count() > 0
+	end function
+
+	sub draw(ms as dynamic)
+		if m.cues.Count() > 0 then m.write(cuesAt(m.cues, ms))
+	end sub
+
+	private sub write(now as object)
+		both = now.bottom + "|" + now.top
+		if both = m.shown then return
+		m.shown = both
+		for each l in m.bottom.words
+			l.text = now.bottom
+		end for
+		for each l in m.top.words
+			l.text = now.top
+		end for
+	end sub
+end class

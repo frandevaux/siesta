@@ -1,0 +1,937 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/pills.bs"
+import "pkg:/ui/subtitles.bs"
+import "pkg:/lib/api.bs"
+
+const OPEN_TIMEOUT_MS = 25000
+const LINE_WIDTH = 1728
+' Temporizador: al terminar lo que se está viendo.
+const AT_END = -1
+
+function skippable(kind as string) as boolean
+	return kind = "Outro" or kind = "Preview" or automatic(kind)
+end function
+
+' Lo que se puede saltar solo, si se eligió en Ajustes.
+function automatic(kind as string) as boolean
+	return kind = "Intro" or kind = "Recap" or kind = "Commercial"
+end function
+
+' ambient: mezcla para dejar de fondo. No termina, no pregunta y no toca lo visto ni el avance.
+class Player
+	private root as object
+	private queue as object
+	private index = 0 as integer
+	private ambient as boolean
+
+	private item as dynamic
+	private stream as dynamic
+	private following as dynamic
+	private segments = [] as object
+	private segment as dynamic
+	private segmentUntil = 0 as integer
+	private audioIndex as dynamic
+	private subtitleIndex = -1 as integer
+	private audioLanguage as dynamic
+	private subtitleLanguage = "" as dynamic
+	private mode = 0 as integer
+	private mbps as integer
+
+	private videoLayer as object
+	private video as dynamic
+	private opened as object
+	private started = false as boolean
+	' Posición pedida mientras el video todavía no arrancó, o -1.
+	private pendingMs = -1 as integer
+	private audioApplied = false as boolean
+	private buffering = true as boolean
+
+	private loading as dynamic
+	private gettingExtras as dynamic
+	private gettingSubtitle as dynamic
+	private gettingTile as dynamic
+	private retrying as dynamic
+	private ticker as dynamic
+	private reporter as object
+	private reporting = false as boolean
+	private lastReport as object
+	private uptime as object
+	private failures = 0 as integer
+	private cuts = 0 as integer
+	private remuxed = "" as string
+	private dead = false as boolean
+
+	private subs as object
+	private shiftMs = 0 as integer
+	private sleepMinutes = 0 as integer
+	private sleepAt = 0 as integer
+	private warned = false as boolean
+
+	private spinner as object
+	private controls as object
+	private names as object
+	private subtitle as object
+	private title as object
+	private rail as object
+	private fillBar as object
+	private knob as object
+	private now as object
+	private pauseIcon as object
+	private left as object
+	private buttons as object
+	private onButtons = false as boolean
+	private visible = false as boolean
+	private hideAt = 0 as integer
+	private choosing = false as boolean
+	private skip as object
+	private skipShown = false as boolean
+	private scrub = -1 as integer
+	private scrubCommit as dynamic
+	private preview as object
+	private previewImage as object
+	private tiles = {} as object
+	private wantedThumb = -1 as integer
+
+	sub new(parent as object, queue as object, startMs as integer, ambient as boolean)
+		m.queue = queue
+		m.ambient = ambient
+		' Al mezclar de fondo se arranca siempre sin subtítulos
+		m.subtitleLanguage = ambient ? "" : host().prefs.subtitleLanguage
+		m.mbps = host().prefs.maxMbps
+		m.uptime = CreateObject("roTimespan")
+		m.lastReport = CreateObject("roTimespan")
+		m.opened = CreateObject("roTimespan")
+		m.reporter = node("Reporter", GetGlobalAA().kitTools, { session: host().session })
+		listen(m.reporter, "stopped", handler(m, "reportedStop"))
+		m.reporter.control = "RUN"
+		m.build(parent)
+		m.start(queue[0], startMs, DIRECT)
+		m.ticker = after(0.25, handler(m, "tick"), true)
+	end sub
+
+	private sub build(parent as object)
+		m.root = group(parent)
+		node("Rectangle", m.root, { width: 1920, height: 1080, color: BLACK })
+		m.videoLayer = group(m.root)
+		m.controls = group(m.root)
+		m.controls.visible = false
+		picture(m.controls, "shade_player", 0, 560, 1920, 520)
+		m.names = group(m.controls, SIDE, 0)
+		m.subtitle = label(m.names, 0, 746, "medium", 30, SOFT)
+		m.title = label(m.names, 0, 790, "display_bold", 52, WHITE, { width: LINE_WIDTH })
+		m.rail = group(m.controls, SIDE, 874)
+		rounded(m.rail, 6, 0, 0, LINE_WIDTH, 12, "0xFFFFFF40")
+		m.fillBar = rounded(m.rail, 6, 0, 0, 12, 12, "0xFFFFFFFF")
+		m.knob = node("Rectangle", m.rail, { width: 6, height: 36, translation: [0, -12], color: "0xFFFFFFFF", visible: false })
+		m.now = label(m.rail, 0, 30, "medium", 26, WHITE, { monospacedDigits: true })
+		m.pauseIcon = picture(m.rail, "i_pause", 0, 34, 24, 24)
+		m.left = label(m.rail, LINE_WIDTH - 300, 30, "medium", 26, SOFT, { width: 300, horizAlign: "right", monospacedDigits: true })
+		m.buttons = new Pills(m.controls, SIDE, 956, true, "0x3A3A3CD9")
+		m.preview = node("Group", m.controls, { translation: [SIDE, 610], visible: false })
+		window = node("Group", m.preview, { clippingRect: [0, 0, 416, 234] })
+		m.previewImage = node("Poster", window)
+		m.subs = new SubtitleView(m.root, host().prefs.subtitleSize / 100)
+		m.skip = new Pills(m.root, 0, 900, false, "0x3A3A3CD9")
+		m.skip.root.visible = false
+		m.spinner = node("BusySpinner", m.root, { translation: [916, 496], spinInterval: 1 })
+		m.spinner.poster.width = 88
+		m.spinner.poster.height = 88
+		m.spinner.poster.uri = "pkg:/images/spinner.png"
+	end sub
+
+	private sub spin(on as boolean)
+		m.spinner.visible = on
+		m.spinner.control = on ? "start" : "stop"
+	end sub
+
+	' Carga
+
+	private sub start(id as string, startMs as integer, wanted as integer)
+		mode = wanted
+		if wanted = DIRECT and indexOf(host().prefs.remux ?? [], id) >= 0 then mode = REMUX
+		abandon(m.loading)
+		cancel(m.retrying)
+		m.retrying = invalid
+		m.spin(true)
+		fresh = m.item = invalid or m.item.id <> id
+		if fresh
+			m.following = invalid
+			m.segments = []
+			m.segment = invalid
+			m.audioIndex = invalid
+			m.subtitleIndex = -1
+			m.shiftMs = 0
+			m.dropTiles()
+		end if
+		m.pendingMs = startMs
+		source = invalid
+		if not fresh and m.stream <> invalid then source = m.stream.sourceId
+		m.loading = work("playback", {
+			id: id, startMs: startMs, audio: m.audioIndex, subtitle: m.subtitleIndex, mode: mode, mbps: m.mbps, source: source,
+			fresh: fresh, audioLanguage: m.audioLanguage, subtitleLanguage: m.subtitleLanguage
+		}, handler(m, "resolved", { id: id, startMs: startMs, fresh: fresh, mode: mode }))
+	end sub
+
+	sub resolved(r as dynamic, asked as dynamic)
+		m.loading = invalid
+		if m.dead then return
+		if r.failed <> invalid
+			if r.failed.code = 0 and not asked.fresh and m.waitNetwork(asked.mode) then return
+			m.fail(r.failed.message)
+			return
+		end if
+		if r.item <> invalid then m.item = r.item
+		m.stream = r.stream
+		m.audioIndex = r.audio
+		m.subtitleIndex = r.subtitle
+		m.mode = asked.mode
+		print m.item.name; ": "; r.stream.method; " "; r.stream.reasons
+		m.title.text = m.item.name
+		m.subtitle.text = m.item.isEpisode ? joined([m.item.seriesName, m.item.episodeCode], "  ·  ") : str2(m.item.year)
+		m.paintButtons()
+		m.open(asked.startMs)
+		m.loadSubtitle()
+		if asked.fresh and not m.ambient then m.getExtras()
+	end sub
+
+	private sub getExtras()
+		abandon(m.gettingExtras)
+		seriesId = invalid
+		if m.item.isEpisode and m.queue.Count() = 1 then seriesId = m.item.seriesId
+		m.gettingExtras = work("extras", { id: m.item.id, following: m.queue[m.index + 1], seriesId: seriesId }, handler(m, "gotExtras"))
+	end sub
+
+	sub gotExtras(r as dynamic, _arg as dynamic)
+		m.gettingExtras = invalid
+		if m.dead or r.failed <> invalid then return
+		m.segments = r.segments
+		m.following = r.following
+		m.paintButtons()
+	end sub
+
+	' Un nodo de video nuevo por archivo: así un aviso tardío del anterior no se confunde con el actual.
+	private sub open(startMs as integer)
+		m.release()
+		content = CreateObject("roSGNode", "ContentNode")
+		content.url = m.stream.url
+		content.streamFormat = m.stream.format
+		content.title = m.item.name
+		if startMs > 0 then content.playStart = startMs / 1000
+		if LCase(m.stream.url.Left(8)) = "https://" then content.setFields({ HttpCertificatesFile: "common:/certs/ca-bundle.crt" })
+		' suppressCaptions: los subtítulos los dibuja la app; si no, Roku podría sumar los del archivo
+		m.video = node("Video", m.videoLayer, { width: 1920, height: 1080, enableUI: false, suppressCaptions: true, notificationInterval: 0.25, seekMode: "accurate" })
+		m.pendingMs = startMs
+		m.started = false
+		m.audioApplied = false
+		m.buffering = true
+		m.opened.Mark()
+		listen(m.video, "state", handler(m, "stateChanged", m.video.id))
+		listen(m.video, "position", handler(m, "moved"))
+		m.video.content = content
+		m.video.control = "play"
+	end sub
+
+	private sub release()
+		if m.video = invalid then return
+		unlisten(m.video, "state")
+		unlisten(m.video, "position")
+		m.video.control = "stop"
+		removeNode(m.video)
+		m.video = invalid
+	end sub
+
+	private function positionMs() as integer
+		if m.pendingMs >= 0 then return m.pendingMs
+		if m.video = invalid or m.video.position = invalid then return 0
+		return Int(m.video.position * 1000)
+	end function
+
+	private function durationMs() as integer
+		if m.video <> invalid and m.video.duration <> invalid and m.video.duration > 0 then return Int(m.video.duration * 1000)
+		return m.item = invalid ? 0 : m.item.runtimeMs
+	end function
+
+	private function paused() as boolean
+		return m.video = invalid or m.video.state = "paused"
+	end function
+
+	sub stateChanged(state as dynamic, id as dynamic)
+		if m.dead or m.video = invalid or m.video.id <> id then return
+		if state = "playing"
+			m.failures = 0
+			m.cuts = 0
+			m.buffering = false
+			m.pendingMs = -1
+			m.spin(false)
+			if m.remuxed <> "" and m.remuxed = m.item.id then m.rememberRemux()
+			m.started = true
+			if not m.audioApplied and m.applyAudio() then return
+			m.report(m.reporting ? "Progress" : "Playing")
+			m.hideLater()
+		else if state = "paused"
+			m.buffering = false
+			m.spin(false)
+			if m.reporting then m.report("Progress")
+		else if state = "buffering"
+			m.buffering = true
+			m.spin(true)
+		else if state = "finished"
+			if m.sleepAt = AT_END then m.leave() else m.playNext()
+		else if state = "error"
+			m.failed()
+		end if
+	end sub
+
+	sub moved(_position as dynamic, _arg as dynamic)
+		m.drawSubs()
+	end sub
+
+	private sub togglePause()
+		if m.video = invalid then return
+		m.video.control = m.paused() ? "resume" : "pause"
+		m.show()
+	end sub
+
+	private sub seek(ms as integer)
+		if m.pendingMs >= 0 or m.video = invalid then return
+		total = m.durationMs()
+		if total > 0 and ms > total - 1000 then ms = total - 1000
+		if ms < 0 then ms = 0
+		m.video.seek = ms / 1000
+	end sub
+
+	' Archivo que el Roku no abrió directo: la próxima vez se pide reempaquetado de entrada.
+	private sub rememberRemux()
+		host().setPref("remux", recent(host().prefs.remux ?? [], m.remuxed, 60))
+		m.remuxed = ""
+	end sub
+
+	' Si falla, se le pide al servidor primero que lo reempaquete y después que lo recodifique.
+	private sub failed()
+		code = m.video.errorCode
+		print "Error de reproducción "; code; " "; m.video.errorMsg; " "; m.video.errorStr
+		' -1 y -2 son de red. Roku también los da si el servidor contesta un error: tras unos intentos se cambia de modo
+		if (code = -1 or code = -2) and m.waitNetwork(m.mode) then return
+		m.cuts = 0
+		if m.mode < TRANSCODE then m.restart(m.mode + 1) else m.fail(t("unsupported"))
+	end sub
+
+	' Un corte de red no es un problema del video: se espera y se pide otra vez igual, sin cargar al servidor.
+	private function waitNetwork(mode as integer) as boolean
+		m.cuts++
+		if m.cuts > 3 then return false
+		m.pendingMs = m.positionMs() ' al soltar el video se perdería dónde iba
+		m.spin(true)
+		cancel(m.retrying)
+		m.retrying = after(3, handler(m, "retry", mode))
+		return true
+	end function
+
+	sub retry(_data as dynamic, mode as dynamic)
+		m.retrying = invalid
+		m.restart(mode)
+	end sub
+
+	private sub fail(why as string)
+		' De fondo, un archivo roto se saltea; si fallan varios seguidos el problema es otro
+		m.failures++
+		if m.ambient and m.failures < 3
+			m.playNext()
+		else
+			host().closePlayer(t("play_failed_why", why))
+		end if
+	end sub
+
+	private sub restart(mode as integer)
+		at = m.positionMs()
+		m.report("Stopped")
+		m.release()
+		m.start(m.item.id, at, mode)
+	end sub
+
+	private sub playNext()
+		if m.ambient and m.index + 1 >= m.queue.Count()
+			m.queue = reshuffle(m.queue, m.queue[m.queue.Count() - 1])
+			m.index = -1
+		end if
+		id = m.queue[m.index + 1]
+		if id = invalid and m.following <> invalid then id = m.following.id
+		if id = invalid
+			m.leave()
+			return
+		end if
+		m.report("Stopped")
+		if m.index + 1 < m.queue.Count()
+			m.index++
+		else
+			m.queue = [id]
+			m.index = 0
+		end if
+		m.showSkip(false)
+		m.cancelScrub()
+		m.subs.setCues([])
+		m.release()
+		m.stream = invalid
+		m.item = invalid
+		m.start(id, 0, DIRECT)
+	end sub
+
+	private sub leave()
+		host().closePlayer()
+	end sub
+
+	' Pistas
+
+	' Devuelve true si hubo que volver a pedir el video.
+	private function applyAudio() as boolean
+		s = m.stream
+		index = m.audioIndex ?? s.defaultAudio
+		m.audioApplied = true
+		if not s.direct or index = invalid or s.audio.Count() < 2 then return false
+		tracks = m.video.availableAudioTracks ?? []
+		id = audioTrackId(s.audio, index, tracks)
+		if id <> invalid
+			if m.video.currentAudioTrack <> id then m.video.audioTrack = id
+			return false
+		end if
+		' No se la reconoce: si alguien la eligió, se pide el video solo con esa pista
+		if m.audioIndex = invalid then return false
+		m.restart(REMUX)
+		return true
+	end function
+
+	private sub loadSubtitle()
+		abandon(m.gettingSubtitle)
+		m.gettingSubtitle = invalid
+		m.subs.setCues([])
+		track = m.subtitleTrack(m.subtitleIndex)
+		if track = invalid or track.delivery <> "External" or (track.deliveryUrl ?? "") = "" then return
+		m.gettingSubtitle = work("subtitle", { url: track.deliveryUrl }, handler(m, "gotSubtitle"))
+	end sub
+
+	private function subtitleTrack(index as integer) as dynamic
+		if m.stream = invalid then return invalid
+		for each s in m.stream.subtitles
+			if s.index = index then return s
+		end for
+		return invalid
+	end function
+
+	sub gotSubtitle(r as dynamic, _arg as dynamic)
+		m.gettingSubtitle = invalid
+		if m.dead then return
+		if r.failed <> invalid
+			toast(t("subtitle_unavailable"))
+			return
+		end if
+		m.subs.setCues(r.cues)
+		' Con subtítulos hace falta saber más seguido por dónde va
+		if m.video <> invalid then m.video.notificationInterval = 0.1
+		m.drawSubs()
+	end sub
+
+	private sub drawSubs()
+		m.subs.draw(m.positionMs() - m.shiftMs)
+	end sub
+
+	' Avance
+
+	private sub report(kind as string)
+		s = m.stream
+		if s = invalid or m.video = invalid then return
+		' Si no llegó a empezar no hay un final para informar, pero la conversión ya está en marcha
+		silent = m.ambient or (kind = "Stopped" and not m.reporting)
+		m.reporting = kind <> "Stopped"
+		m.lastReport.Mark()
+		if silent
+			if not s.direct then m.reporter.event = { kind: kind = "Stopped" ? "Release" : "Ping", playSession: s.session }
+			return
+		end if
+		body = {
+			"ItemId": s.itemId, "MediaSourceId": s.sourceId, "PlaySessionId": s.session, "PositionTicks": m.positionMs() * 10000&,
+			"IsPaused": m.paused(), "CanSeek": true, "PlayMethod": s.method, "SubtitleStreamIndex": m.subtitleIndex
+		}
+		index = m.audioIndex ?? s.defaultAudio
+		if index <> invalid then body["AudioStreamIndex"] = index
+		m.reporter.event = { kind: kind, body: body }
+	end sub
+
+	sub reportedStop(_id as dynamic, _arg as dynamic)
+		host().changed()
+		if not m.dead then return
+		unlisten(m.reporter, "stopped")
+		m.reporter.control = "STOP"
+		removeNode(m.reporter)
+	end sub
+
+	sub tick(_data as dynamic, _arg as dynamic)
+		if m.dead then return
+		m.checkSleep()
+		if m.dead or m.item = invalid or m.video = invalid then return
+		at = m.positionMs()
+		present = m.uptime.TotalMilliseconds()
+		' Hay archivos con el índice al final: el Roku leería gigas antes de arrancar
+		if not m.started and m.mode = DIRECT and m.loading = invalid and m.retrying = invalid and m.opened.TotalMilliseconds() > OPEN_TIMEOUT_MS
+			m.remuxed = m.item.id
+			m.restart(REMUX)
+			return
+		end if
+		m.checkSegment(at, present)
+		' También en pausa: si no, el servidor corta la conversión al minuto
+		if m.reporting and m.lastReport.TotalMilliseconds() > (m.paused() ? 15000 : 5000) then m.report("Progress")
+		if m.visible
+			m.drawLine()
+			if m.hideAt > 0 and present > m.hideAt and not m.paused() and m.scrub < 0 and not m.choosing then m.hide()
+		end if
+	end sub
+
+	private sub checkSegment(at as integer, present as integer)
+		found = invalid
+		for each s in m.segments
+			if found = invalid and skippable(s.type) and at >= s.startMs and at < s.endMs - 1000 then found = s
+		end for
+		was = m.segment = invalid ? -1 : m.segment.startMs
+		if m.pendingMs < 0 and (found = invalid ? -1 : found.startMs) <> was
+			m.segment = found
+			m.segmentUntil = 0
+			if found <> invalid
+				auto = automatic(found.type)
+				if auto and host().prefs.intros = "auto"
+					m.seek(found.endMs)
+					return
+				end if
+				if not auto or host().prefs.intros <> "off" then m.segmentUntil = present + 8000
+				key = "skip_intro"
+				if found.type = "Outro" then key = m.following <> invalid ? "next_episode" : "skip_credits"
+				if found.type = "Recap" then key = "skip_recap"
+				if found.type = "Commercial" then key = "skip_ads"
+				if found.type = "Preview" then key = "skip_preview"
+				m.skip.setButtons([{ text: t(key) }])
+				m.skip.root.translation = [1920 - 72 - m.skip.width, 900]
+			end if
+		end if
+		m.showSkip(m.segment <> invalid and present < m.segmentUntil and not m.visible and not m.choosing)
+	end sub
+
+	private sub showSkip(on as boolean)
+		if on = m.skipShown then return
+		m.skipShown = on
+		m.skip.root.visible = on
+		m.skip.setFocus(on)
+		m.placeSubs()
+	end sub
+
+	private sub placeSubs()
+		m.subs.place(m.visible, m.skipShown, m.choosing)
+	end sub
+
+	private sub skipSegment()
+		s = m.segment
+		m.showSkip(false)
+		m.segmentUntil = 0
+		if s = invalid then return
+		if s.type = "Outro" and m.following <> invalid then m.playNext() else m.seek(s.endMs)
+	end sub
+
+	' Temporizador
+
+	private sub checkSleep()
+		if m.sleepAt <= 0 then return
+		left = m.sleepAt - m.uptime.TotalMilliseconds()
+		if left <= 0
+			m.leave()
+		else if left < 60000 and not m.warned
+			m.warned = true
+			toast(t("sleep_soon"))
+		end if
+	end sub
+
+	sub pickSleep(_data as dynamic, _arg as dynamic)
+		options = []
+		for each o in [[0, t("off")], [AT_END, t("sleep_at_end")], [30, t("sleep_minutes", 30)], [60, t("sleep_minutes", 60)], [90, t("sleep_minutes", 90)]]
+			options.Push({ label: o[1], selected: o[0] = m.sleepMinutes, action: handler(m, "setSleep", o[0]) })
+		end for
+		m.choose(t("sleep_timer"), options)
+	end sub
+
+	sub setSleep(_data as dynamic, minutes as dynamic)
+		m.sleepMinutes = minutes
+		m.sleepAt = minutes > 0 ? m.uptime.TotalMilliseconds() + minutes * 60000 : minutes
+		m.warned = false
+		m.paintButtons()
+		if minutes <> 0 then toast(t("sleep_tv_on"))
+	end sub
+
+	' Controles
+
+	private sub drawLine()
+		total = m.durationMs()
+		if total <= 0 then return
+		at = m.scrub >= 0 ? m.scrub : m.positionMs()
+		amount = at / total
+		if amount > 1 then amount = 1
+		x = LINE_WIDTH * amount
+		m.fillBar.width = x < 12 ? 12 : x
+		m.knob.translation = [x - 3, -12]
+		m.now.text = timeText(at)
+		m.left.text = "-" + timeText(total - at)
+		place = x - 40
+		if place < 0 then place = 0
+		if place > LINE_WIDTH - 330 then place = LINE_WIDTH - 330
+		m.now.translation = [place, 30]
+		m.pauseIcon.visible = m.paused() and m.started
+		m.pauseIcon.translation = [place + widthOf(m.now) + 16, 34]
+		thumb = x - 208
+		if thumb < 0 then thumb = 0
+		if thumb > LINE_WIDTH - 416 then thumb = LINE_WIDTH - 416
+		m.preview.translation = [SIDE + thumb, m.preview.translation[1]]
+	end sub
+
+	private sub show()
+		if not m.visible
+			m.visible = true
+			m.controls.visible = true
+			appear(m.controls)
+			m.focusButtons(false)
+			m.showSkip(false)
+			m.placeSubs()
+		end if
+		m.drawLine()
+		m.hideLater()
+	end sub
+
+	private sub hide()
+		m.visible = false
+		m.controls.visible = false
+		m.focusButtons(false)
+		m.setScrubbing(false)
+		m.placeSubs()
+	end sub
+
+	private sub hideLater()
+		m.hideAt = m.uptime.TotalMilliseconds() + 4000
+	end sub
+
+	private sub focusButtons(on as boolean)
+		m.onButtons = on
+		m.buttons.setFocus(on)
+	end sub
+
+	' Acumula los toques y busca una sola vez al soltar; mantener apretado acelera.
+	private sub scrubBy(seconds as integer, repeats as integer)
+		total = m.durationMs()
+		if total <= 0 or m.pendingMs >= 0 then return
+		m.show()
+		m.focusButtons(false)
+		at = m.scrub >= 0 ? m.scrub : m.positionMs()
+		at += seconds * 1000 * (repeats > 30 ? 4 : (repeats > 12 ? 2 : 1))
+		if at > total - 1000 then at = total - 1000
+		m.scrub = at < 0 ? 0 : at
+		m.setScrubbing(true)
+		m.drawLine()
+		m.loadPreview(m.scrub)
+		cancel(m.scrubCommit)
+		m.scrubCommit = after(0.6, handler(m, "commitScrub"))
+	end sub
+
+	sub commitScrub(_data = invalid as dynamic, _arg = invalid as dynamic)
+		if m.scrub >= 0 then m.seek(m.scrub)
+		m.cancelScrub()
+	end sub
+
+	private sub cancelScrub()
+		cancel(m.scrubCommit)
+		m.scrubCommit = invalid
+		m.scrub = -1
+		m.setScrubbing(false)
+		m.hideLater()
+	end sub
+
+	private sub setScrubbing(on as boolean)
+		m.names.visible = not on
+		m.knob.visible = on
+		if on then return
+		m.wantedThumb = -1
+		m.preview.visible = false
+		m.subs.hide(false)
+	end sub
+
+	' Miniaturas: vienen de a muchas en hojas grandes, así que se baja la hoja y se muestra un recorte.
+
+	private sub loadPreview(ms as integer)
+		sheet = m.item.trickplay
+		if sheet = invalid then return
+		n = ms \ sheet.intervalMs
+		if n = m.wantedThumb then return
+		m.wantedThumb = n
+		tile = n \ (sheet.cols * sheet.rows)
+		if m.tiles.DoesExist(tile.ToStr())
+			m.showThumb()
+		else if m.gettingTile = invalid
+			m.gettingTile = work("tile", { id: m.item.id, width: sheet.width, tile: tile }, handler(m, "gotTile", m.item.id))
+		end if
+	end sub
+
+	sub gotTile(r as dynamic, id as dynamic)
+		m.gettingTile = invalid
+		if r.failed <> invalid then return
+		if m.dead or m.item = invalid or m.item.id <> id
+			work("clean", { files: [r.file] })
+			return
+		end if
+		' Cada hoja ocupa memoria: se guardan pocas
+		if m.tiles.Count() >= 4 then m.dropTiles()
+		m.tiles[r.tile.ToStr()] = r.file
+		n = m.wantedThumb
+		if n < 0 then return
+		m.wantedThumb = -1
+		m.loadPreview(n * m.item.trickplay.intervalMs)
+	end sub
+
+	private sub showThumb()
+		sheet = m.item.trickplay
+		per = sheet.cols * sheet.rows
+		n = m.wantedThumb
+		scale = 416 / sheet.width
+		h = sheet.height * scale
+		file = m.tiles[(n \ per).ToStr()]
+		m.previewImage.width = sheet.cols * 416
+		m.previewImage.height = sheet.rows * h
+		if m.previewImage.uri <> file then m.previewImage.uri = file
+		at = n mod per
+		m.previewImage.translation = [-(at mod sheet.cols) * 416, -(at \ sheet.cols) * h]
+		m.previewImage.getParent().clippingRect = [0, 0, 416, h]
+		m.preview.translation = [m.preview.translation[0], 848 - h]
+		m.preview.visible = true
+		' La miniatura ocupa su lugar
+		m.subs.hide(true)
+	end sub
+
+	private sub dropTiles()
+		m.previewImage.uri = ""
+		files = []
+		for each key in m.tiles
+			files.Push(m.tiles[key])
+		end for
+		if files.Count() > 0 then work("clean", { files: files })
+		m.tiles = {}
+	end sub
+
+	private sub paintButtons()
+		s = m.stream
+		list = []
+		if s <> invalid and s.subtitles.Count() > 0 then list.Push({ text: t("subtitles"), action: handler(m, "pickSubtitle") })
+		if s <> invalid and s.audio.Count() > 1 then list.Push({ text: t("audio"), action: handler(m, "pickAudio") })
+		if m.item <> invalid and m.item.chapters.Count() > 1 then list.Push({ text: t("chapters"), action: handler(m, "pickChapter") })
+		if m.ambient or m.sleepMinutes <> 0 then list.Push({ text: t("sleep_timer"), action: handler(m, "pickSleep") })
+		if m.ambient
+			list.Push({ text: t("next"), action: handler(m, "goNext") })
+		else if m.following <> invalid
+			list.Push({ text: t(m.following.isEpisode ? "next_episode" : "next"), action: handler(m, "goNext") })
+		end if
+		list.Push({ icon: "more", label: t("more_options"), action: handler(m, "pickMore") })
+		m.buttons.setButtons(list)
+	end sub
+
+	sub goNext(_data as dynamic, _arg as dynamic)
+		m.playNext()
+	end sub
+
+	' Paneles
+
+	private sub choose(title as string, options as object)
+		m.choosing = true
+		m.hide()
+		host().choose(title, options)
+	end sub
+
+	' Se eligió algo.
+	sub panelClosed()
+		m.choosing = false
+		m.placeSubs()
+	end sub
+
+	' Se cerró con Atrás.
+	sub panelBack()
+		m.panelClosed()
+		m.show()
+	end sub
+
+	sub pickSubtitle(_data as dynamic, _arg as dynamic)
+		options = [{ label: t("off"), selected: m.subtitleIndex < 0, action: handler(m, "setSubtitle") }]
+		for each s in m.stream.subtitles
+			options.Push({ label: s.title, selected: s.index = m.subtitleIndex, action: handler(m, "setSubtitle", s) })
+		end for
+		m.choose(t("subtitles"), options)
+	end sub
+
+	sub setSubtitle(_data as dynamic, track as dynamic)
+		index = track = invalid ? -1 : track.index
+		if index = m.subtitleIndex then return
+		old = m.subtitleTrack(m.subtitleIndex)
+		m.subtitleIndex = index
+		m.subtitleLanguage = track = invalid ? "" : spokenLanguage(track.language, track.title)
+		' Los de imagen los incrusta el servidor: ponerlos o sacarlos cambia el video
+		burned = track <> invalid and track.delivery <> "External"
+		if burned
+			m.restart(m.mode)
+		else if old <> invalid and old.delivery <> "External"
+			m.restart(DIRECT)
+		else
+			m.loadSubtitle()
+		end if
+	end sub
+
+	sub pickAudio(_data as dynamic, _arg as dynamic)
+		current = m.audioIndex ?? m.stream.defaultAudio
+		options = []
+		for each a in m.stream.audio
+			options.Push({ label: a.title, selected: a.index = current, action: handler(m, "setAudio", a) })
+		end for
+		m.choose(t("audio"), options)
+	end sub
+
+	sub setAudio(_data as dynamic, track as dynamic)
+		current = m.audioIndex ?? m.stream.defaultAudio
+		m.audioIndex = track.index
+		m.audioLanguage = spokenLanguage(track.language, track.title)
+		if track.index = current then return
+		if m.stream.direct then m.applyAudio() else m.restart(m.mode)
+	end sub
+
+	sub pickChapter(_data as dynamic, _arg as dynamic)
+		at = m.positionMs()
+		options = []
+		current = 0
+		for i = 0 to m.item.chapters.Count() - 1
+			c = m.item.chapters[i]
+			if c.startMs <= at then current = i
+			options.Push({ label: `${timeText(c.startMs)}   ${c.name}`, action: handler(m, "goTo", c.startMs) })
+		end for
+		options[current].selected = true
+		m.choose(t("chapters"), options)
+	end sub
+
+	sub goTo(_data as dynamic, ms as dynamic)
+		m.seek(ms)
+	end sub
+
+	sub pickMore(_data as dynamic, _arg as dynamic)
+		options = [
+			{ label: t("from_start"), plain: true, action: handler(m, "goTo", 0) }
+			{ label: t("sleep_timer"), plain: true, action: handler(m, "pickSleep") }
+		]
+		' Los que vienen incrustados en la imagen no se pueden correr
+		if m.subs.has() then options.Push({ label: t("sync_subtitles"), plain: true, action: handler(m, "pickSync", { shift: m.shiftMs, at: 0 }) })
+		options.Push({ label: t("quality"), plain: true, action: handler(m, "pickQuality") })
+		m.choose(t("more_options"), options)
+	end sub
+
+	' Queda abierto para corregir de a poco mirando el resultado.
+	sub pickSync(_data as dynamic, wanted as dynamic)
+		m.shiftMs = wanted.shift
+		m.drawSubs()
+		options = []
+		changes = [["sync_earlier_half", -500], ["sync_later_half", 500], ["sync_earlier_tenth", -100], ["sync_later_tenth", 100]]
+		for i = 0 to 3
+			options.Push({ label: t(changes[i][0]), plain: true, focused: i = wanted.at, action: handler(m, "pickSync", { shift: m.shiftMs + changes[i][1], at: i }) })
+		end for
+		options.Push({ label: t("sync_reset"), plain: true, focused: wanted.at = 4, action: handler(m, "pickSync", { shift: 0, at: 4 }) })
+		m.choose(t("sync_title", shiftLabel(m.shiftMs)), options)
+	end sub
+
+	sub pickQuality(_data as dynamic, _arg as dynamic)
+		names = { DirectPlay: "play_original", DirectStream: "play_repackaged", Transcode: "play_converted" }
+		title = t("quality")
+		if m.stream <> invalid then title += "  ·  " + t(names[m.stream.method])
+		options = []
+		for each q in qualities()
+			options.Push({ label: q[0], selected: q[1] = m.mbps, action: handler(m, "setQuality", q[1]) })
+		end for
+		m.choose(title, options)
+	end sub
+
+	sub setQuality(_data as dynamic, mbps as dynamic)
+		if mbps = m.mbps then return
+		m.mbps = mbps
+		m.restart(DIRECT)
+	end sub
+
+	' Teclas
+
+	sub key(k as string, repeats as integer)
+		prefs = host().prefs
+		if k = "play"
+			if repeats = 0 then m.togglePause()
+		else if k = "rewind"
+			m.scrubBy(-prefs.back, repeats)
+		else if k = "fastforward"
+			m.scrubBy(prefs.forward, repeats)
+		else if k = "replay"
+			m.scrubBy(-prefs.back, 0)
+		else if k = "options"
+			if m.item <> invalid then m.pickMore(invalid, invalid)
+		else if k = "left" or k = "right"
+			if m.visible and m.onButtons
+				m.buttons.move(k = "left" ? -1 : 1)
+				m.hideLater()
+			else
+				m.scrubBy(k = "left" ? -prefs.back : prefs.forward, repeats)
+			end if
+		else if k = "down"
+			if m.visible
+				m.focusButtons(true)
+				m.hideLater()
+			else
+				m.show()
+			end if
+		else if k = "up"
+			m.show()
+			m.focusButtons(false)
+		else if k = "back"
+			if m.scrub >= 0
+				m.cancelScrub()
+				m.drawLine()
+			else if m.visible
+				m.hide()
+			else
+				m.leave()
+			end if
+		else if k = "OK" and repeats = 0
+			if m.skipShown
+				m.skipSegment()
+			else if m.visible and m.onButtons
+				m.hideLater()
+				m.buttons.pick()
+			else if m.scrub >= 0
+				m.commitScrub()
+			else
+				m.togglePause()
+			end if
+		end if
+	end sub
+
+	sub destroy()
+		if m.dead then return
+		' El aviso del final sale por una Task propia: se la suelta cuando termina
+		stopping = m.stream <> invalid and m.video <> invalid and not m.ambient and m.reporting
+		m.report("Stopped")
+		m.dead = true
+		for each timer in [m.ticker, m.scrubCommit, m.retrying]
+			cancel(timer)
+		end for
+		for each task in [m.loading, m.gettingExtras, m.gettingSubtitle, m.gettingTile]
+			abandon(task)
+		end for
+		m.release()
+		m.dropTiles()
+		removeNode(m.root)
+		if not stopping then after(12, handler(m, "dropReporter"))
+	end sub
+
+	sub dropReporter(_data as dynamic, _arg as dynamic)
+		unlisten(m.reporter, "stopped")
+		m.reporter.control = "STOP"
+		removeNode(m.reporter)
+	end sub
+end class
