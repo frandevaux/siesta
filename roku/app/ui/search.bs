@@ -1,0 +1,88 @@
+import "pkg:/ui/page.bs"
+
+' El campo de búsqueda, en el lugar del encabezado.
+class SearchBox
+	public root as object
+	public height = 330 as integer
+	private pill as object
+	private ring as object
+	private text as object
+	private message as object
+
+	sub new(parent as object)
+		m.root = group(parent)
+		m.pill = rounded(m.root, 48, SIDE, 160, 1120, 96, "0xFFFFFF24")
+		m.ring = picture(m.root, "field.9", SIDE, 160, 1120, 96)
+		m.ring.visible = false
+		m.text = label(m.root, SIDE + 48, 160, "medium", 38, FAINT, { width: 1024, height: 96, vertAlign: "center", text: t("search_hint") })
+		m.message = label(m.root, SIDE + 48, 280, "regular", 34, SOFT)
+	end sub
+
+	sub setText(text as string)
+		m.text.text = text = "" ? t("search_hint") : text
+		m.text.color = text = "" ? FAINT : WHITE
+	end sub
+
+	sub setMessage(text as string)
+		m.message.text = text
+	end sub
+
+	sub setFocus(on as boolean)
+		m.pill.blendColor = on ? "0xFFFFFF4D" : "0xFFFFFF24"
+		m.ring.visible = on
+	end sub
+
+	function move(_delta as integer) as boolean
+		return true
+	end function
+end class
+
+' Se escribe (o se dicta) con el teclado de Roku.
+class SearchPage extends BasePage
+	private text = "" as string
+	private searching as dynamic
+
+	sub new(parent as object)
+		super(parent)
+		m.header = new SearchBox(m.body)
+	end sub
+
+	override sub onHeader()
+		host().askText(t("tab_search"), m.text, false, handler(m, "typed"))
+	end sub
+
+	sub typed(text as dynamic, _arg as dynamic)
+		if m.dead then return
+		m.text = text.Trim()
+		m.header.setText(m.text)
+		m.refresh()
+	end sub
+
+	override sub refresh()
+		abandon(m.searching)
+		m.searching = invalid
+		if m.text = ""
+			m.header.setMessage("")
+			m.setRows([])
+			return
+		end if
+		videos = host().videos
+		m.searching = work("search", { text: m.text, videosName: videos = invalid ? t("videos") : videos.name }, handler(m, "found"))
+	end sub
+
+	sub found(r as dynamic, _arg as dynamic)
+		m.searching = invalid
+		if m.dead then return
+		if r.failed <> invalid
+			m.header.setMessage(t("search_failed"))
+			return
+		end if
+		m.header.setMessage(r.rows.Count() = 0 ? t("no_results", m.text) : "")
+		m.setRows(r.rows)
+	end sub
+
+	override sub destroy()
+		abandon(m.searching)
+		super.destroy()
+	end sub
+end class

@@ -1,0 +1,52 @@
+import "pkg:/ui/kit.bs"
+
+' Fondo a pantalla completa, único para toda la app: la imagen nítida, otra desenfocada por el servidor y los degradados.
+class Backdrop
+	private sharp as object
+	private soft as object
+	private softLayer as object
+	private front = 0 as integer
+	private ref as dynamic
+	private softRef as dynamic
+	private blurred = false as boolean
+
+	sub new(parent as object)
+		m.sharp = []
+		for i = 0 to 1
+			m.sharp.Push(node("Poster", parent, { width: 1920, height: 1080, loadDisplayMode: "scaleToZoom", loadWidth: 1920, loadHeight: 1080, opacity: 0 }))
+			listen(m.sharp[i], "loadStatus", handler(m, "loaded", i))
+		end for
+		picture(parent, "shade", 0, 0, 1920, 1080)
+		m.softLayer = node("Group", parent, { opacity: 0 })
+		node("Rectangle", m.softLayer, { width: 1920, height: 1080, color: BLACK })
+		' El servidor deja un borde oscuro al desenfocar: se lo saca de la pantalla
+		m.soft = node("Poster", m.softLayer, { translation: [-96, -54], width: 2112, height: 1188, loadDisplayMode: "scaleToZoom", opacity: 0.55 })
+	end sub
+
+	sub show(ref as dynamic, blurred as boolean)
+		if (ref ?? "") <> (m.ref ?? "")
+			m.ref = ref
+			m.front = 1 - m.front
+			fade(m.sharp[1 - m.front], 0, 0.45)
+			n = m.sharp[m.front]
+			n.opacity = 0
+			url = imageUrl(ref, 1920, 1080)
+			if n.uri = url and url <> "" then fade(n, 1, 0.45) else n.uri = url
+		end if
+		m.blur(blurred)
+	end sub
+
+	' Un nodo reutilizado puede avisar tarde por la imagen anterior: solo cuenta el que está adelante.
+	sub loaded(status as dynamic, i as dynamic)
+		if status = "ready" and i = m.front then fade(m.sharp[i], 1, 0.45)
+	end sub
+
+	sub blur(on as boolean)
+		m.blurred = on
+		if on and (m.softRef ?? "") <> (m.ref ?? "")
+			m.softRef = m.ref
+			m.soft.uri = imageUrl(m.ref, 480, 270, "&blur=14")
+		end if
+		fade(m.softLayer, on ? 1 : 0, 0.45)
+	end sub
+end class

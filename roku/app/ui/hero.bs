@@ -1,0 +1,209 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/pills.bs"
+import "pkg:/lib/models.bs"
+
+const DOTS = 6
+
+' Bloque principal: logo o título, datos, sinopsis y botones, sobre el fondo. Como carrusel no lleva botones: se elige
+' todo el bloque y el indicador muestra el foco.
+class Hero
+	public root as object
+	public height = 720 as integer
+	public pills as object
+	private carousel as boolean
+	private info as object
+	private logo as object
+	private title as object
+	private episode as object
+	private meta as object
+	private overview as object
+	private dots as object
+	private dotViews = [] as object
+	private dot = 0 as integer
+	private fill as object
+	private shownId = "" as string
+	private item as dynamic
+	private logoReady = false as boolean
+	private focused = false as boolean
+
+	sub new(parent as object, carousel as boolean)
+		m.carousel = carousel
+		m.root = group(parent)
+		m.info = group(m.root)
+		m.logo = node("Poster", m.info)
+		listen(m.logo, "loadStatus", handler(m, "logoLoaded"))
+		m.title = label(m.info, SIDE, 0, "display_bold", 84, WHITE, { width: 1120, wrap: true, maxLines: 2, lineSpacing: -14 })
+		m.episode = label(m.info, SIDE, 0, "semibold", 36, WHITE, { width: 960 })
+		m.meta = group(m.info, SIDE, 0)
+		m.overview = label(m.info, SIDE, 0, "regular", 29, "0xF5F5F7EB", { width: 940, wrap: true, maxLines: 3, lineSpacing: 6 })
+		m.pills = new Pills(m.root, SIDE, 0)
+		m.dots = group(m.root)
+	end sub
+
+	sub resize(height as integer)
+		m.height = height
+		m.arrange()
+	end sub
+
+	' El carrusel no tiene fin, así que los puntos son siempre los mismos y el actual los recorre dando la vuelta.
+	' delta: cuánto se movió desde el anterior.
+	sub setDots(count as integer, now as integer, delta = 0 as integer)
+		n = count < DOTS ? count : DOTS
+		if n = 0 then return
+		if n <> m.dotViews.Count()
+			clearNode(m.dots)
+			m.dotViews = []
+			for i = 0 to n - 1
+				m.dotViews.Push(rounded(m.dots, 6, 0, 0, 12, 12, "0xFFFFFF59"))
+			end for
+			m.fill = rounded(m.dots, 6, 0, 0, 12, 12, WHITE)
+		end if
+		if count <= DOTS or (delta = 0 and now = 0) then m.dot = now else m.dot = (m.dot + delta + n) mod n
+		m.paintDots()
+	end sub
+
+	private sub paintDots()
+		n = m.dotViews.Count()
+		if n = 0 then return
+		long = m.focused ? 52 : 12
+		x = (1920 - (n * 26 - 14 + long - 12)) / 2
+		y = m.height - 36
+		for i = 0 to n - 1
+			d = m.dotViews[i]
+			here = i = m.dot
+			d.translation = [x, y]
+			d.width = here ? long : 12
+			d.blendColor = here ? (m.focused ? "0xFFFFFF80" : "0xFFFFFFD9") : "0xFFFFFF59"
+			if here
+				m.fill.translation = [x, y]
+				m.fill.width = 12
+				m.fill.visible = m.focused
+			end if
+			x += d.width + 14
+		end for
+	end sub
+
+	' La barra se llena hasta que pasa solo: de 0 a 1.
+	sub setProgress(amount as float)
+		if m.dotViews.Count() = 0 then return
+		w = 52 * amount
+		if w < 12 then w = 12
+		if w > 52 then w = 52
+		m.fill.width = w
+	end sub
+
+	sub setFocus(on as boolean)
+		m.focused = on
+		if m.carousel then m.paintDots() else m.pills.setFocus(on)
+	end sub
+
+	function move(delta as integer) as boolean
+		return not m.carousel and m.pills.move(delta)
+	end function
+
+	sub setButtons(list as object)
+		m.pills.setButtons(list)
+		m.pills.setFocus(m.focused)
+	end sub
+
+	sub bind(it as object)
+		m.item = it
+		if m.shownId <> it.id
+			if m.shownId <> "" then appear(m.info)
+			m.shownId = it.id
+			m.title.text = it.seriesName ?? it.name
+			m.logoReady = false
+			m.logo.visible = false
+			url = imageUrl(it.logo, 660, 192)
+			m.title.visible = url = ""
+			if m.logo.uri = url then m.logo.uri = ""
+			m.logo.uri = url
+		end if
+		m.episode.text = it.isEpisode ? joined([it.episodeCode, it.name]) : ""
+		m.bindMeta(it)
+		m.overview.text = CreateObject("roRegex", "<[^>]*>", "").ReplaceAll(it.overview ?? "", " ").Trim()
+		m.arrange()
+	end sub
+
+	sub logoLoaded(status as dynamic, _arg as dynamic)
+		if status = "ready" and m.logo.bitmapWidth > 0
+			k = 660 / m.logo.bitmapWidth
+			if m.logo.bitmapHeight * k > 192 then k = 192 / m.logo.bitmapHeight
+			m.logo.width = m.logo.bitmapWidth * k
+			m.logo.height = m.logo.bitmapHeight * k
+			m.logoReady = true
+			m.logo.visible = true
+			m.title.visible = false
+			m.arrange()
+		else if status = "failed"
+			m.title.visible = true
+		end if
+	end sub
+
+	' Los datos, con dibujos para la estrella y el tomate: la tipografía no los trae.
+	private sub bindMeta(it as object)
+		clearNode(m.meta)
+		facts = []
+		if it.type = "Series" then facts.Push({ text: t("show") })
+		genres = []
+		for i = 0 to 1
+			if i < it.genres.Count() then genres.Push(it.genres[i])
+		end for
+		if genres.Count() > 0 then facts.Push({ text: genres.Join(", ") })
+		if it.year <> invalid then facts.Push({ text: str2(it.year) })
+		if it.runtimeMs > 0 and it.type <> "Series" and it.type <> "BoxSet" then facts.Push({ text: runtime(it.runtimeMs) })
+		if (it.rating ?? "") <> "" then facts.Push({ text: it.rating })
+		if it.score <> invalid and it.score > 0 then facts.Push({ text: decimal(it.score), icon: "i_star" })
+		if it.critics <> invalid then facts.Push({ text: t("critics", it.critics), icon: it.critics >= 60 ? "fresh" : "rotten" })
+		if it.badges <> invalid
+			for each b in it.badges
+				facts.Push({ text: b })
+			end for
+		end if
+		x = 0
+		for i = 0 to facts.Count() - 1
+			if i > 0
+				rounded(m.meta, 4, x + 16, 14, 8, 8, "0xF5F5F799")
+				x += 40
+			end if
+			if facts[i].icon <> invalid
+				picture(m.meta, facts[i].icon, x, 4, 26, 26)
+				x += 34
+			end if
+			x += widthOf(label(m.meta, x, 0, "medium", 28, "0xF5F5F7EB", { text: facts[i].text }))
+		end for
+	end sub
+
+	' Todo apoya en el borde de abajo: se acomoda de abajo hacia arriba.
+	private sub arrange()
+		if m.item = invalid then return
+		y = m.height - (m.carousel ? 72 : 52)
+		if not m.carousel
+			y -= 84
+			m.pills.root.translation = [SIDE, y]
+			y -= 36
+		end if
+		if m.overview.text <> ""
+			y -= heightOf(m.overview)
+			m.overview.translation = [SIDE, y]
+			y -= 16
+		end if
+		if m.meta.getChildCount() > 0
+			y -= 36
+			m.meta.translation = [SIDE, y]
+			y -= 24
+		end if
+		if m.episode.text <> ""
+			y -= 46
+			m.episode.translation = [SIDE, y]
+			y -= 18
+		end if
+		m.title.translation = [SIDE, y - heightOf(m.title) + 6]
+		if m.logoReady then m.logo.translation = [SIDE, y - m.logo.height]
+		m.paintDots()
+	end sub
+
+	sub destroy()
+		unlisten(m.logo, "loadStatus")
+	end sub
+end class

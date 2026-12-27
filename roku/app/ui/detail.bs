@@ -1,0 +1,180 @@
+import "pkg:/ui/page.bs"
+import "pkg:/ui/hero.bs"
+
+class DetailPage extends BasePage
+	private item as object
+	private upcoming as dynamic
+	' Novedades trae temporadas sueltas: se abre la serie completa, parada en esa.
+	private openAt as dynamic
+	private targetId as string
+	private kind as string
+	private loading as dynamic
+	private seasonJump as dynamic
+	private saving = false as boolean
+
+	sub new(parent as object, item as object)
+		super(parent)
+		m.item = item
+		whole = item.type = "Season" and item.seriesId <> invalid
+		m.kind = whole ? "Series" : item.type
+		m.targetId = whole ? item.seriesId : item.id
+		m.openAt = item.type = "Season" ? item.episode : invalid
+		m.header = new Hero(m.body, false)
+		m.header.bind(item)
+		m.paintButtons()
+		m.setBackdrop(item.backdrop)
+		m.refresh()
+	end sub
+
+	override sub refresh()
+		abandon(m.loading)
+		m.loading = work("detail", { id: m.targetId, kind: m.kind, openAt: m.openAt }, handler(m, "received"))
+	end sub
+
+	sub received(r as dynamic, _arg as dynamic)
+		m.loading = invalid
+		if m.dead then return
+		if r.failed <> invalid
+			toast(t("load_failed", r.failed.message))
+			return
+		end if
+		m.item = r.item
+		m.upcoming = r.upcoming
+		m.header.bind(r.item)
+		m.paintButtons()
+		m.setBackdrop(r.item.backdrop)
+		m.setRows(r.rows)
+		m.markSeason()
+	end sub
+
+	' Temporadas: la fila de arriba acompaña a la de episodios y al revés.
+
+	private sub markSeason()
+		chips = m.rowOfStyle("season")
+		episodes = m.rowOfStyle("episode")
+		if chips = invalid or episodes = invalid then return
+		season = episodes.current().season
+		for i = 0 to chips.data.items.Count() - 1
+			if chips.data.items[i].season = season and i <> chips.active
+				chips.jump(i)
+				chips.setActive(i)
+			end if
+		end for
+	end sub
+
+	override sub onMoved()
+		style = m.rows[m.section].data.style
+		if style = "episode" then m.markSeason()
+		if style = "season"
+			cancel(m.seasonJump)
+			m.seasonJump = after(0.18, handler(m, "showSeason"))
+		end if
+	end sub
+
+	' Lleva la fila de episodios a la temporada elegida.
+	sub showSeason(_data = invalid as dynamic, _arg = invalid as dynamic)
+		cancel(m.seasonJump)
+		m.seasonJump = invalid
+		chips = m.rowOfStyle("season")
+		episodes = m.rowOfStyle("episode")
+		if chips = invalid or episodes = invalid then return
+		chips.setActive(chips.selected)
+		season = chips.current().season
+		for i = 0 to episodes.data.items.Count() - 1
+			if episodes.data.items[i].season = season
+				episodes.jump(i)
+				return
+			end if
+		end for
+	end sub
+
+	override sub key(k as string, repeats as integer)
+		' Bajar sin esperar a que cambien los episodios: se cambian ya
+		if m.seasonJump <> invalid and (k = "down" or k = "up") then m.showSeason()
+		super.key(k, repeats)
+	end sub
+
+	' Botones
+
+	private sub paintButtons()
+		item = m.item
+		kind = item.type
+		list = []
+		' Solo el principal lleva texto
+		if kind = "Series"
+			text = t("play")
+			if m.upcoming <> invalid then text = t(m.upcoming.positionMs > 0 ? "resume_episode" : "play_episode", m.upcoming.episodeCode ?? "").Trim()
+			list.Push({ text: text, action: handler(m, "play") })
+		else if kind = "BoxSet"
+			list.Push({ text: t("play"), action: handler(m, "play") })
+		else if kind <> "Person"
+			if item.positionMs > 0
+				list.Push({ text: t("resume_left", runtime(item.runtimeMs - item.positionMs)), action: handler(m, "play") })
+				list.Push({ icon: "restart", label: t("from_start"), action: handler(m, "play", { fromStart: true }) })
+			else
+				list.Push({ text: t("play"), action: handler(m, "play") })
+			end if
+		end if
+		' Una temporada dura en pantalla lo que tarda en llegar su serie
+		if kind <> "Season"
+			if kind = "Series" or kind = "BoxSet" then list.Push({ icon: "mix", label: t("shuffle"), action: handler(m, "play", { shuffle: true }) })
+			if kind <> "Person" and kind <> "BoxSet" then list.Push({ icon: item.played ? "seen_on" : "seen", label: t(item.played ? "watched" : "mark_watched"), action: handler(m, "toggle", "played") })
+			if item.isEpisode and item.seriesId <> invalid then list.Push({ icon: "series", label: t("go_to_show"), action: handler(m, "openSeries") })
+			list.Push({ icon: item.favorite ? "heart_on" : "heart", label: t(item.favorite ? "unfavorite" : "favorite"), action: handler(m, "toggle", "favorite") })
+		end if
+		m.header.setButtons(list)
+	end sub
+
+	sub play(_data as dynamic, how as dynamic)
+		target = m.item
+		' El episodio que muestra el botón
+		if target.type = "Series" and how = invalid and m.upcoming <> invalid then target = m.upcoming
+		host().play(target, how ?? {})
+	end sub
+
+	sub openSeries(_data as dynamic, _arg as dynamic)
+		it = m.item
+		host().open(parseItem({ Id: it.seriesId, Type: "Series", Name: it.seriesName }))
+	end sub
+
+	sub toggle(_data as dynamic, what as dynamic)
+		if m.saving then return
+		m.saving = true
+		on = not m.item[what]
+		work(what, { id: m.item.id, on: on }, handler(m, "toggled", { what: what, on: on }))
+	end sub
+
+	sub toggled(r as dynamic, change as dynamic)
+		m.saving = false
+		if m.dead then return
+		if r.failed <> invalid
+			toast(t("save_failed"))
+			return
+		end if
+		m.item[change.what] = change.on
+		if change.what = "played" and change.on then m.item.positionMs = 0
+		m.paintButtons()
+		host().changed()
+	end sub
+
+	override sub onHeader()
+		m.header.pills.pick()
+	end sub
+
+	override sub onItem(row as object, item as object)
+		if row.style = "episode"
+			host().play(item, {})
+		else if row.style = "season"
+			m.showSeason()
+		else
+			host().open(item)
+		end if
+	end sub
+
+	override sub destroy()
+		cancel(m.seasonJump)
+		abandon(m.loading)
+		m.header.destroy()
+		super.destroy()
+	end sub
+end class

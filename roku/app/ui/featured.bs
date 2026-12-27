@@ -1,0 +1,97 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/lib/models.bs"
+
+const REMEMBER = 300
+const BATCH = 6
+const MORE = 20
+
+' Títulos del carrusel de Inicio. Se guarda una tanda por adelantado, para dibujarlo sin esperar a la red, y los
+' últimos mostrados, para no repetirlos.
+class Featured
+	' { upcoming: tanda guardada, used: ya se mostró, shown: últimos ids mostrados }
+	private state as object
+	private pending as dynamic
+	private waiting = [] as object
+
+	sub new(saved as dynamic)
+		m.state = saved ?? {}
+		if m.state.shown = invalid then m.state.shown = []
+	end sub
+
+	private sub keep()
+		work("save", { name: "featured", data: m.state })
+	end sub
+
+	' Falta pedir otra tanda: la guardada ya se mostró.
+	function spent() as boolean
+		return m.state.upcoming = invalid or m.state.used = true
+	end function
+
+	' La tanda guardada, o invalid si no hay. Queda guardada aunque se use: si la próxima no llega a pedirse, es mejor
+	' repetir que arrancar vacío. No la encabeza el que está a la vista.
+	function openBatch(upNext as object, visible = "" as string) as dynamic
+		if m.state.upcoming = invalid then return invalid
+		busy = busyIds(upNext)
+		items = []
+		for each it in m.state.upcoming
+			if not busy.DoesExist(it.id) then items.Push(it)
+		end for
+		if m.state.upcoming.Count() > 0 and items.Count() = 0 then return invalid
+		if items.Count() > 1 and items[0].id = visible then items.Push(items.Shift())
+		m.state.used = true
+		list = []
+		for each it in items
+			list.Push(it.id)
+		end for
+		m.state.shown = markShown(list, m.state.shown, REMEMBER)
+		m.keep()
+		return items
+	end function
+
+	' Pide la tanda siguiente y la guarda. Al terminar avisa, con { failed } si no se pudo.
+	sub prepare(upNext as object, h = invalid as dynamic)
+		if h <> invalid then m.waiting.Push(h)
+		if m.pending <> invalid then return
+		m.pending = work("pick", { busy: busyIds(upNext), skip: {}, reserved: {}, shown: m.state.shown, count: BATCH, tries: 1 }, handler(m, "prepared"))
+	end sub
+
+	sub prepared(r as dynamic, _arg as dynamic)
+		m.pending = invalid
+		if r.failed = invalid
+			m.state.upcoming = r.items
+			m.state.used = false
+			m.keep()
+		end if
+		waiting = m.waiting
+		m.waiting = []
+		for each h in waiting
+			fire(h, r)
+		end for
+	end sub
+
+	' Anota un título que se vio pasar.
+	sub seen(id as string)
+		m.state.shown = markShown([id], m.state.shown, REMEMBER)
+	end sub
+
+	' Más títulos para seguir el carrusel, sin los que ya tiene ni lo empezado. Vacío si se agotó la biblioteca.
+	function extend(upNext as object, items as object, h as object) as object
+		skip = {}
+		for each it in items
+			skip[it.id] = true
+		end for
+		reserved = {}
+		if not m.spent()
+			for each it in m.state.upcoming
+				reserved[it.id] = true
+			end for
+		end if
+		return work("pick", { busy: busyIds(upNext), skip: skip, reserved: reserved, shown: m.state.shown, count: MORE, tries: 4 }, h)
+	end function
+
+	sub close()
+		abandon(m.pending)
+		m.pending = invalid
+		m.waiting = []
+	end sub
+end class

@@ -1,0 +1,293 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/lib/models.bs"
+
+const VIEW = 1728
+const ROW_TITLE = 68
+
+' Medidas en píxeles, las mismas que en las otras versiones.
+function specOf(style as string) as object
+	if style = "landscape" then return { w: 402, h: 226, gap: 40, height: 318, grow: 1.08 }
+	if style = "episode" then return { w: 480, h: 270, gap: 40, height: 454, grow: 1.08 }
+	if style = "person" then return { w: 208, h: 208, gap: 40, height: 296, grow: 1.08 }
+	' Texto suelto, centrado en su lugar: inset corre la fila para que el de la primera quede alineado con lo demás
+	if style = "season" then return { w: Len(t("season_n", "1")) > 9 ? 236 : 184, h: 72, gap: 0, height: 72, inset: 32, grow: 1.05 }
+	return { w: 254, h: 380, gap: 40, height: 440, grow: 1.09 }
+end function
+
+function initials(name as string) as string
+	parts = []
+	for each p in name.Split(" ")
+		if p <> "" then parts.Push(p)
+	end for
+	if parts.Count() = 0 then return ""
+	return parts[0].Left(1) + (parts.Count() > 1 ? parts[parts.Count() - 1].Left(1) : "")
+end function
+
+' Una tarjeta. lines: los videos, con el nombre en dos renglones y siempre a la vista.
+class Card
+	public root as object
+	private style as string
+	private pic as object
+	private mask as object
+	private text as object
+	private pill as dynamic
+	private mark as dynamic
+	private alwaysText = true as boolean
+	private spec as object
+
+	sub new(parent as object, item as object, style as string, x as dynamic, y as dynamic, lines = false as boolean)
+		m.style = style
+		s = specOf(style)
+		m.spec = s
+		m.root = group(parent, x, y)
+		if style = "season"
+			m.buildSeason(item)
+			return
+		end if
+		m.pic = node("Group", m.root, { scaleRotateCenter: [s.w / 2, s.h / 2] })
+		mask = node("MaskGroup", m.pic, { maskUri: `pkg:/images/mask_${style}.png`, maskSize: [s.w, s.h] })
+		m.mask = mask
+		node("Rectangle", mask, { width: s.w, height: s.h, color: "0x1C1C1EFF" })
+		ref = item.landscape
+		if style = "poster" then ref = item.poster else if style = "person" then ref = item.primary
+		' El nombre va debajo de la imagen: se ve mientras carga, o si no hay
+		if style = "person" or style = "poster"
+			label(mask, 12, 0, "regular", 24, SOFT, { width: s.w - 24, height: s.h, horizAlign: "center", vertAlign: "center", wrap: style = "poster", text: style = "person" ? initials(item.name) : item.label })
+		end if
+		if ref <> invalid
+			node("Poster", mask, { width: s.w, height: s.h, loadWidth: s.w, loadHeight: s.h, loadDisplayMode: "scaleToZoom", uri: imageUrl(ref, s.w, s.h) })
+		end if
+		done = progress(item)
+		if done > 0
+			picture(mask, "shade_card", 0, s.h * 0.55, s.w, s.h * 0.45)
+			rounded(mask, 4, 20, s.h - 28, s.w - 40, 8, "0xFFFFFF59")
+			long = (s.w - 40) * done
+			rounded(mask, 4, 20, s.h - 28, long < 10 ? 10 : long, 8, "0xFFFFFFFF")
+		else if item.played and style <> "person"
+			picture(mask, "check", s.w - 52, 16, 36, 36)
+		end if
+		m.buildText(item, lines)
+	end sub
+
+	private sub buildText(item as object, lines as boolean)
+		s = m.spec
+		line1 = item.name
+		line2 = ""
+		body = ""
+		if m.style = "landscape"
+			line1 = item.seriesName ?? item.name
+			if item.isEpisode
+				line2 = joined([item.episodeCode, item.name])
+			else if item.positionMs > 0
+				line2 = t("time_left", runtime(item.runtimeMs - item.positionMs))
+			else
+				line2 = str2(item.year)
+			end if
+		else if m.style = "episode"
+			if item.episode <> invalid then line1 = `${item.episode}. ${item.name}`
+			body = item.overview ?? ""
+		else if m.style = "person"
+			line2 = item.role ?? ""
+		else if item.isVideo and lines
+			both = twoLines(item.name)
+			line1 = both[0]
+			line2 = both[1]
+		else
+			line1 = item.label
+		end if
+		centered = m.style = "poster" or m.style = "person"
+		align = centered ? "center" : "left"
+		m.text = group(m.root, 0, s.h + 14)
+		label(m.text, 0, 0, "semibold", 26, WHITE, { width: s.w, height: 34, horizAlign: align, text: line1 })
+		if line2 <> "" then label(m.text, 0, 34, "regular", 24, SOFT, { width: s.w, height: 34, horizAlign: align, text: line2 })
+		if body <> "" then label(m.text, 0, 40, "regular", 23, FAINT, { width: s.w, wrap: true, maxLines: 3, lineSpacing: 4, text: body })
+		m.alwaysText = m.style <> "poster" or item.isVideo
+		m.text.visible = m.alwaysText
+	end sub
+
+	private sub buildSeason(item as object)
+		s = m.spec
+		m.text = label(m.root, 0, 0, "semibold", 28, SOFT, { width: s.w, height: s.h, horizAlign: "center", vertAlign: "center", text: item.name })
+		w = widthOf(label(m.root, 0, 0, "semibold", 28, "0x00000000", { text: item.name })) + 60
+		m.pill = rounded(m.root, 30, (s.w - w) / 2, 6, w, 60, WHITE)
+		m.root.insertChild(m.pill, 0)
+		m.mark = rounded(m.root, 4, s.w / 2 - 14, 58, 28, 8, WHITE)
+		m.pill.visible = false
+		m.mark.visible = false
+	end sub
+
+	sub setFocus(on as boolean, seconds = 0.2 as float)
+		if m.style = "season"
+			m.pill.visible = on
+			m.text.color = on ? BLACK : SOFT
+			return
+		end if
+		s = m.spec
+		scale = on ? s.grow : 1
+		grow(m.pic, scale, seconds)
+		' Roku no agranda el recorte junto con el grupo: hay que hacerlo aparte
+		animate(m.mask, "maskSize", [s.w * scale, s.h * scale], seconds)
+		' La imagen crece hacia abajo: el texto le hace lugar
+		slide(m.text, 0, s.h + 14 + (on ? s.h * (s.grow - 1) / 2 : 0), seconds)
+		if not m.alwaysText then m.text.visible = on
+	end sub
+
+	' La temporada que se está mostrando.
+	sub setActive(active as boolean, focused as boolean)
+		if m.style <> "season" then return
+		m.mark.visible = active and not focused
+		if not focused then m.text.color = active ? "0xFFFFFFFF" : SOFT
+	end sub
+end class
+
+' Título y tira horizontal. Solo existen las tarjetas cercanas a la pantalla.
+class RowView
+	public root as object
+	public data as object
+	public height as float
+	public selected = 0 as integer
+	public active = -1 as integer
+	private spec as object
+	private pitch as float
+	private strip as object
+	private cards = {} as object
+	private loading = false as boolean
+	private offset = 0 as float
+	private focused = false as boolean
+	private home as float
+
+	' data: { title, style, items, start, mix }.
+	sub new(parent as object, data as object, y as dynamic)
+		m.data = data
+		m.spec = specOf(data.style)
+		m.pitch = m.spec.w + m.spec.gap
+		m.home = SIDE - (m.spec.inset ?? 0)
+		top = data.title = "" ? 0 : ROW_TITLE
+		m.height = m.spec.height + top
+		m.root = group(parent, 0, y)
+		if top > 0 then label(m.root, SIDE, 0, "semibold", 34, WHITE, { text: data.title })
+		m.strip = group(m.root, m.home, top)
+		m.jump(data.start ?? 0)
+	end sub
+
+	private function maximum() as float
+		most = m.data.items.Count() * m.pitch - m.spec.gap - VIEW
+		return most > 0 ? most : 0
+	end function
+
+	' Siempre queda visible la tarjeta siguiente (o la anterior).
+	private function offsetFor(i as integer) as float
+		x = i * m.pitch
+		o = m.offset
+		if x + m.pitch + m.spec.w > o + VIEW then o = x + m.pitch + m.spec.w - VIEW
+		if x - m.pitch < o then o = x - m.pitch
+		if o > m.maximum() then o = m.maximum()
+		return o < 0 ? 0 : o
+	end function
+
+	' Crea las tarjetas del destino y descarta las lejanas; las que están saliendo se conservan durante el movimiento.
+	private sub render()
+		if not m.loading
+			for each key in m.cards
+				removeNode(m.cards[key].root)
+			end for
+			m.cards = {}
+			return
+		end if
+		first = Int((m.offset - SIDE) / m.pitch) - 1
+		if first < 0 then first = 0
+		last = Int((m.offset + VIEW + SIDE) / m.pitch) + 1
+		if last > m.data.items.Count() - 1 then last = m.data.items.Count() - 1
+		for each key in m.cards.Keys()
+			if key.ToInt() < first - 4 or key.ToInt() > last + 4
+				removeNode(m.cards[key].root)
+				m.cards.Delete(key)
+			end if
+		end for
+		for i = first to last
+			key = i.ToStr()
+			if not m.cards.DoesExist(key)
+				m.cards[key] = new Card(m.strip, m.data.items[i], m.data.style, i * m.pitch, 0)
+				m.cards[key].setActive(i = m.active, false)
+				if m.focused and i = m.selected then m.cards[key].setFocus(true, 0)
+			end if
+		end for
+	end sub
+
+	private function cardAt(i as integer) as dynamic
+		return m.cards[i.ToStr()]
+	end function
+
+	sub setLoading(on as boolean)
+		if m.loading = on then return
+		m.loading = on
+		m.render()
+	end sub
+
+	private sub scroll(offset as float, seconds = 0.4 as float)
+		m.offset = offset
+		m.render()
+		slide(m.strip, m.home - offset, m.strip.translation[1], seconds)
+	end sub
+
+	sub setFocus(on as boolean)
+		m.focused = on
+		c = m.cardAt(m.selected)
+		if c = invalid then return
+		c.setFocus(on)
+		c.setActive(m.selected = m.active, on)
+	end sub
+
+	sub setActive(i as integer)
+		old = m.cardAt(m.active)
+		m.active = i
+		if old <> invalid then old.setActive(false, false)
+		c = m.cardAt(i)
+		if c <> invalid then c.setActive(true, m.focused and i = m.selected)
+	end sub
+
+	' false si ya no hay para ese lado.
+	function move(delta as integer) as boolean
+		target = m.selected + delta
+		if target < 0 or target >= m.data.items.Count() then return false
+		m.setFocus(false)
+		m.selected = target
+		m.scroll(m.offsetFor(target))
+		m.setFocus(true)
+		return true
+	end function
+
+	' Va a esa tarjeta sin animar.
+	sub jump(i as integer)
+		count = m.data.items.Count()
+		if count = 0 then return
+		had = m.focused
+		if had then m.setFocus(false)
+		m.selected = i < 0 ? 0 : (i > count - 1 ? count - 1 : i)
+		m.scroll(m.offsetFor(m.selected), 0)
+		if had then m.setFocus(true)
+	end sub
+
+	function current() as dynamic
+		return m.data.items[m.selected]
+	end function
+
+	' Los mismos títulos con otros datos, sin perder el lugar.
+	sub update(data as object)
+		if sameItems(data.items, m.data.items)
+			m.data = data
+			return
+		end if
+		old = m.current()
+		had = m.focused
+		m.focused = false
+		m.data = data
+		on = m.loading
+		m.loading = false
+		m.render()
+		m.loading = on
+		at = old = invalid ? 0 : indexOfId(data.items, old.id)
+		m.jump(at < 0 ? 0 : at)
+		if had then m.setFocus(true)
+	end sub
+end class

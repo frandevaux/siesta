@@ -1,0 +1,75 @@
+import "pkg:/ui/kit.bs"
+
+const OPTION_H = 80
+const PANEL_ROWS = 10
+
+' Lista de opciones flotante: [{ label, selected, focused, plain, action }]. En las pantallas va al centro, con el fondo
+' oscurecido; en el reproductor, abajo a la derecha.
+class Panel
+	private root as object
+	private options as object
+	private at = 0 as integer
+	private views = [] as object
+	private list as object
+	private offset = 0 as integer
+	private shown as integer
+
+	sub new(parent as object, title as string, options as object, onPlayer as boolean)
+		m.options = options
+		m.shown = options.Count() < PANEL_ROWS ? options.Count() : PANEL_ROWS
+		m.root = group(parent)
+		w = onPlayer ? 680 : 720
+		h = m.shown * OPTION_H + 120
+		x = onPlayer ? 1920 - 96 - w : (1920 - w) / 2
+		y = onPlayer ? 1080 - 96 - h : (1080 - h) / 2
+		if not onPlayer then node("Rectangle", m.root, { width: 1920, height: 1080, color: "0x00000099" })
+		frame = group(m.root, x, y)
+		rounded(frame, 36, 0, 0, w, h, "0x2C2C2EFA")
+		label(frame, 52, 36, "semibold", 34, WHITE, { width: w - 104, text: title })
+		window = node("Group", frame, { translation: [24, 96], clippingRect: [0, 0, w - 48, m.shown * OPTION_H] })
+		m.list = group(window)
+		for i = 0 to options.Count() - 1
+			o = options[i]
+			back = rounded(m.list, 20, 0, i * OPTION_H, w - 48, OPTION_H, WHITE)
+			left = o.plain = true ? 28 : 76
+			text = label(m.list, left, i * OPTION_H, "medium", 30, WHITE, { width: w - 48 - left - 28, height: OPTION_H, vertAlign: "center", text: o.label })
+			tick = invalid
+			if o.selected = true and o.plain <> true then tick = picture(m.list, "i_tick", 26, i * OPTION_H + 23, 34, 34, WHITE)
+			m.views.Push({ back: back, text: text, tick: tick })
+			if o.focused = true or (o.selected = true and m.at = 0) then m.at = i
+		end for
+		m.reveal(0)
+		m.paint()
+	end sub
+
+	private sub paint()
+		for i = 0 to m.views.Count() - 1
+			v = m.views[i]
+			v.back.visible = i = m.at
+			v.text.color = i = m.at ? BLACK : WHITE
+			if v.tick <> invalid then v.tick.blendColor = i = m.at ? BLACK : WHITE
+		end for
+	end sub
+
+	private sub reveal(seconds = 0.2 as float)
+		if m.at < m.offset then m.offset = m.at
+		if m.at > m.offset + m.shown - 1 then m.offset = m.at - m.shown + 1
+		slide(m.list, 0, -m.offset * OPTION_H, seconds)
+	end sub
+
+	sub key(k as string)
+		target = m.at + (k = "up" ? -1 : (k = "down" ? 1 : 0))
+		if target < 0 or target >= m.options.Count() then return
+		m.at = target
+		m.reveal()
+		m.paint()
+	end sub
+
+	function action() as dynamic
+		return m.options[m.at].action
+	end function
+
+	sub destroy()
+		removeNode(m.root)
+	end sub
+end class

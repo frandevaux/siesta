@@ -1,0 +1,212 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/rows.bs"
+
+const ROW_GAP = 36
+
+' Pantalla: encabezado y filas. El desplazamiento vertical mueve un único contenedor. La sección -1 es el encabezado.
+class BasePage
+	public root as object
+	public header as object
+	public rows = [] as object
+	public section = -1 as integer
+	public current = false as boolean
+	public backdrop as dynamic
+	public dead = false as boolean
+	protected body as object
+	protected tops = [] as object
+	protected y = 0 as float
+	protected focused = false as boolean
+
+	sub new(parent as object)
+		m.root = group(parent)
+		m.root.visible = false
+		m.body = group(m.root)
+	end sub
+
+	protected function targetFor(s as integer) as float
+		if s < 0 or s >= m.rows.Count() then return 0
+		last = m.rows.Count() - 1
+		most = m.tops[last] + m.rows[last].height + 56 - 1080
+		if most < 0 then most = 0
+		' Las temporadas quedan a la vista mientras se recorren los episodios
+		top = s > 0 and m.rows[s - 1].data.style = "season" ? s - 1 : s
+		target = m.tops[top] - 104
+		if target > most then target = most
+		return target < 0 ? 0 : target
+	end function
+
+	protected sub scrollTo(y as float, seconds = 0.45 as float)
+		m.y = y
+		slide(m.body, 0, -y, seconds)
+		fade(m.header.root, y >= 380 ? 0 : 1 - y / 380, seconds)
+		for i = 0 to m.rows.Count() - 1
+			top = m.tops[i] - y
+			' Lo que queda cortado arriba, o apenas asomado abajo, se desvanece
+			above = (top + m.rows[i].height - 48) / 120
+			below = (1080 - top - 88) / 48
+			o = above < below ? above : below
+			fade(m.rows[i].root, o < 0 ? 0 : (o > 1 ? 1 : o), seconds)
+		end for
+		if m.current then host().scrolled(m, y)
+	end sub
+
+	protected sub updateLoading()
+		for i = 0 to m.rows.Count() - 1
+			m.rows[i].setLoading(m.current and i >= m.section - 1 and i <= m.section + 2)
+		end for
+	end sub
+
+	sub go(s as integer)
+		m.paintFocus(false)
+		m.section = s
+		m.updateLoading()
+		m.scrollTo(m.targetFor(s))
+		host().backdrop.blur(s >= 0)
+		m.paintFocus(m.focused)
+	end sub
+
+	' Marca o desmarca lo que tiene el foco dentro de la pantalla.
+	protected sub paintFocus(on as boolean)
+		if m.section < 0 then m.header.setFocus(on) else if m.section < m.rows.Count() then m.rows[m.section].setFocus(on)
+	end sub
+
+	sub setFocus(on as boolean)
+		m.focused = on
+		m.paintFocus(on)
+	end sub
+
+	' false si no hay nada para enfocar.
+	function focusContent() as boolean
+		m.setFocus(true)
+		return true
+	end function
+
+	sub setBackdrop(ref as dynamic)
+		m.backdrop = ref
+		if m.current then host().backdrop.show(ref, m.section >= 0)
+	end sub
+
+	sub setRows(following as object)
+		' Mismas filas con otros datos: se actualizan en el lugar y no se pierde la posición
+		same = m.rows.Count() = following.Count()
+		for i = 0 to following.Count() - 1
+			if same and (m.rows[i].data.title <> following[i].title or m.rows[i].data.style <> following[i].style) then same = false
+		end for
+		if same
+			for i = 0 to following.Count() - 1
+				m.rows[i].update(following[i])
+			end for
+			return
+		end if
+		m.paintFocus(false)
+		' Apareció o se fue una fila: se sigue en la misma, si todavía está
+		was = m.section < 0 ? invalid : m.rows[m.section]
+		for each r in m.rows
+			removeNode(r.root)
+		end for
+		m.section = -1
+		m.rows = []
+		m.tops = []
+		y = m.header.height
+		for each data in following
+			r = new RowView(m.body, data, y)
+			m.rows.Push(r)
+			m.tops.Push(y)
+			y += r.height + ROW_GAP
+			if was <> invalid and was.data.title = data.title and was.data.style = data.style
+				m.section = m.rows.Count() - 1
+				r.jump(was.selected < data.items.Count() ? was.selected : data.items.Count() - 1)
+			end if
+		end for
+		m.updateLoading()
+		m.scrollTo(m.targetFor(m.section), 0)
+		if m.current then host().backdrop.blur(m.section >= 0)
+		m.paintFocus(m.focused)
+	end sub
+
+	function rowOfStyle(style as string) as dynamic
+		for each r in m.rows
+			if r.data.style = style then return r
+		end for
+		return invalid
+	end function
+
+	sub refresh()
+	end sub
+
+	sub enter()
+		m.current = true
+		m.root.visible = true
+		appear(m.root)
+		host().backdrop.show(m.backdrop, m.section >= 0)
+		m.updateLoading()
+		host().scrolled(m, m.y)
+	end sub
+
+	sub leave()
+		m.setFocus(false)
+		m.current = false
+		m.root.visible = false
+		m.updateLoading()
+	end sub
+
+	sub destroy()
+		m.dead = true
+		removeNode(m.root)
+	end sub
+
+	' Lo que cambia en cada pantalla.
+	sub onItem(_row as object, item as object)
+		host().open(item)
+	end sub
+	sub onHold(_row as object, item as object)
+		host().open(item)
+	end sub
+	' OK en el encabezado.
+	sub onHeader()
+	end sub
+	' Izquierda o derecha más allá de los botones.
+	sub onEdge(_delta as integer)
+	end sub
+	sub onMoved()
+	end sub
+
+	sub key(k as string, _repeats as integer)
+		if k = "down"
+			if m.section < m.rows.Count() - 1 then m.go(m.section + 1)
+		else if k = "up"
+			if m.section >= 0 then m.go(m.section - 1) else host().focusNav()
+		else if k = "left" or k = "right"
+			delta = k = "left" ? -1 : 1
+			if m.section >= 0
+				if m.rows[m.section].move(delta) then m.onMoved()
+			else if not m.header.move(delta)
+				m.onEdge(delta)
+			end if
+		else if k = "options"
+			m.hold()
+		end if
+	end sub
+
+	sub ok()
+		if m.section < 0
+			m.onHeader()
+		else
+			r = m.rows[m.section]
+			m.onItem(r.data, r.current())
+		end if
+	end sub
+
+	sub hold()
+		if m.section < 0 then return
+		r = m.rows[m.section]
+		if r.data.style <> "season" then m.onHold(r.data, r.current())
+	end sub
+
+	' Atrás vuelve primero al comienzo.
+	function toTop() as boolean
+		if m.section < 0 then return false
+		m.go(-1)
+		return true
+	end function
+end class

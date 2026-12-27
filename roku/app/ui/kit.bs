@@ -1,0 +1,260 @@
+import "pkg:/lib/texts.bs"
+
+' Piezas comunes de las pantallas. Todo corre en el alcance de la escena; las clases usan su propio m, así que lo
+' compartido se busca en GetGlobalAA().
+
+const WHITE = "0xF5F5F7FF"
+const SOFT = "0xF5F5F7B3"
+const FAINT = "0xF5F5F780"
+const BLACK = "0x000000FF"
+const SIDE = 96
+
+sub kitInit()
+	g = GetGlobalAA()
+	g.kitCount = 0
+	g.kitFonts = {}
+	g.kitSignals = {}
+	g.kitMoves = {}
+	g.kitTools = g.top.createChild("Group")
+	g.kitTools.visible = false
+end sub
+
+function newId(prefix = "n" as string) as string
+	g = GetGlobalAA()
+	g.kitCount++
+	return prefix + g.kitCount.ToStr()
+end function
+
+function host() as object
+	return GetGlobalAA().host
+end function
+
+' Nodos
+
+function node(kind as string, parent as dynamic, fields = invalid as dynamic) as object
+	n = CreateObject("roSGNode", kind)
+	n.id = newId()
+	if fields <> invalid then n.setFields(fields)
+	if parent <> invalid then parent.appendChild(n)
+	return n
+end function
+
+function group(parent as object, x = 0 as dynamic, y = 0 as dynamic) as object
+	return node("Group", parent, { translation: [x, y] })
+end function
+
+function fontOf(name as string, size as integer) as object
+	fonts = GetGlobalAA().kitFonts
+	key = name + size.ToStr()
+	if fonts[key] = invalid
+		f = CreateObject("roSGNode", "Font")
+		f.uri = `pkg:/fonts/inter_${name}.ttf`
+		f.size = size
+		fonts[key] = f
+	end if
+	return fonts[key]
+end function
+
+' weight: regular, medium, semibold o display_bold.
+function label(parent as object, x as dynamic, y as dynamic, weight as string, size as integer, color = "0xF5F5F7FF" as string, fields = invalid as dynamic) as object
+	n = node("Label", invalid, { translation: [x, y], font: fontOf(weight, size), color: color })
+	if fields <> invalid then n.setFields(fields)
+	parent.appendChild(n)
+	return n
+end function
+
+' Imagen de la app, que se carga en el momento.
+function picture(parent as object, name as string, x as dynamic, y as dynamic, w as dynamic, h as dynamic, color = "0xFFFFFFFF" as string) as object
+	return node("Poster", parent, { loadSync: true, translation: [x, y], width: w, height: h, blendColor: color, uri: `pkg:/images/${name}.png` })
+end function
+
+' Rectángulo de esquinas redondeadas: r es uno de los radios que dibuja tools/imagenes.mjs.
+function rounded(parent as object, r as integer, x as dynamic, y as dynamic, w as dynamic, h as dynamic, color as string) as object
+	return picture(parent, `r${r}.9`, x, y, w, h, color)
+end function
+
+' Hacia arriba y sin decimales: con medidas partidas, a los rectángulos redondeados se les nota la costura.
+function widthOf(n as object) as integer
+	return -Int(-n.boundingRect().width)
+end function
+
+function heightOf(n as object) as float
+	return n.boundingRect().height
+end function
+
+sub removeNode(n as dynamic)
+	if n = invalid then return
+	parent = n.getParent()
+	if parent <> invalid then parent.removeChild(n)
+end sub
+
+sub clearNode(n as object)
+	n.removeChildrenIndex(n.getChildCount(), 0)
+end sub
+
+' Imágenes del servidor. ref: id/tipo/etiqueta (ver imageRef en models.bs).
+function imageUrl(ref as dynamic, w as integer, h as integer, extra = "" as string) as string
+	if ref = invalid then return ""
+	parts = ref.Split("/")
+	format = parts[1] = "Logo" ? "Png" : "Jpg"
+	return `${host().session.server}/Items/${parts[0]}/Images/${parts[1]}?fillWidth=${w}&fillHeight=${h}&quality=88&tag=${parts[2]}&format=${format}${extra}`
+end function
+
+' Avisos: BrightScript no tiene funciones que recuerden su entorno, así que un aviso es { target, method, arg }.
+
+function handler(target as object, method as string, arg = invalid as dynamic) as object
+	return { target: target, method: method, arg: arg }
+end function
+
+sub fire(h as dynamic, data = invalid as dynamic)
+	if h = invalid then return
+	h.target.kitCall = h.target[h.method]
+	h.target.kitCall(data, h.arg)
+end sub
+
+' Observa un campo de un nodo hecho con node().
+sub listen(n as object, field as string, h as object)
+	GetGlobalAA().kitSignals[n.id + ":" + field] = h
+	n.observeFieldScoped(field, "onKitSignal")
+end sub
+
+sub unlisten(n as object, field as string)
+	n.unobserveFieldScoped(field)
+	GetGlobalAA().kitSignals.Delete(n.id + ":" + field)
+end sub
+
+sub onKitSignal(msg as object)
+	h = GetGlobalAA().kitSignals[msg.getNode() + ":" + msg.getField()]
+	if h <> invalid then fire(h, msg.getData())
+end sub
+
+' Tiempo
+
+function after(seconds as float, h as object, repeats = false as boolean) as object
+	timer = node("Timer", GetGlobalAA().kitTools, { duration: seconds, repeat: repeats })
+	GetGlobalAA().kitSignals[timer.id + ":fire"] = { handler: h, timer: timer, repeats: repeats }
+	timer.observeFieldScoped("fire", "onKitTimer")
+	timer.control = "start"
+	return timer
+end function
+
+sub onKitTimer(msg as object)
+	id = msg.getNode()
+	entry = GetGlobalAA().kitSignals[id + ":fire"]
+	if entry = invalid then return
+	if not entry.repeats then cancel(entry.timer)
+	fire(entry.handler)
+end sub
+
+sub cancel(timer as dynamic)
+	if timer = invalid then return
+	timer.control = "stop"
+	timer.unobserveFieldScoped("fire")
+	GetGlobalAA().kitSignals.Delete(timer.id + ":fire")
+	removeNode(timer)
+end sub
+
+' Trabajos fuera del hilo que dibuja (ver lib/api.bs). h recibe el resultado, o { failed } si algo salió mal.
+function work(name as string, params as object, h = invalid as dynamic) as object
+	task = node("Job", GetGlobalAA().kitTools)
+	task.session = host().session
+	task.name = name
+	task.params = params
+	GetGlobalAA().kitSignals[task.id + ":result"] = { handler: h, task: task }
+	task.observeFieldScoped("result", "onKitWork")
+	task.control = "RUN"
+	return task
+end function
+
+sub onKitWork(msg as object)
+	entry = GetGlobalAA().kitSignals[msg.getNode() + ":result"]
+	if entry = invalid then return
+	result = msg.getData()
+	forget(entry.task)
+	fire(entry.handler, result)
+end sub
+
+' Abandona un trabajo: su resultado ya no interesa.
+sub abandon(task as dynamic)
+	if task = invalid then return
+	forget(task)
+	task.control = "STOP"
+end sub
+
+sub forget(task as object)
+	task.unobserveFieldScoped("result")
+	GetGlobalAA().kitSignals.Delete(task.id + ":result")
+	GetGlobalAA().kitSignals.Delete(task.id + ":progress")
+	removeNode(task)
+end sub
+
+' Movimiento: una animación por nodo y campo, que se reutiliza.
+sub animate(n as object, field as string, target as dynamic, seconds as float)
+	moves = GetGlobalAA().kitMoves
+	key = n.id + "." + field
+	old = moves[key]
+	if old <> invalid
+		old.animation.control = "stop"
+		removeNode(old.animation)
+		moves.Delete(key)
+	end if
+	' Si una tarjeta se fue en pleno movimiento, su animación no avisa que terminó
+	for each k in moves.Keys()
+		if moves[k].since.TotalMilliseconds() > 2000 then onMoved("stopped", k)
+	end for
+	current = n.getField(field)
+	if seconds <= 0 or sameValue(current, target)
+		n.setField(field, target)
+		return
+	end if
+	' Cuelga del mismo padre: así se va con él y encuentra al nodo por su nombre
+	animation = node("Animation", n.getParent(), { duration: seconds, easeFunction: "outCubic", optional: false })
+	kind = field = "opacity" ? "FloatFieldInterpolator" : "Vector2DFieldInterpolator"
+	interpolator = node(kind, animation)
+	interpolator.key = [0.0, 1.0]
+	interpolator.keyValue = [current, target]
+	interpolator.fieldToInterp = key
+	moves[key] = { animation: animation, node: n, field: field, target: target, since: CreateObject("roTimespan") }
+	listen(animation, "state", handler({ done: onMoved }, "done", key))
+	animation.control = "start"
+end sub
+
+' Al terminar se suelta la animación, para no acumularlas.
+sub onMoved(state as dynamic, key as dynamic)
+	if state <> "stopped" then return
+	moves = GetGlobalAA().kitMoves
+	entry = moves[key]
+	if entry = invalid then return
+	moves.Delete(key)
+	unlisten(entry.animation, "state")
+	entry.node.setField(entry.field, entry.target)
+	removeNode(entry.animation)
+end sub
+
+function sameValue(a as dynamic, b as dynamic) as boolean
+	if GetInterface(a, "ifArray") <> invalid then return Abs(a[0] - b[0]) < 0.01 and Abs(a[1] - b[1]) < 0.01
+	return Abs(a - b) < 0.001
+end function
+
+sub slide(n as object, x as dynamic, y as dynamic, seconds = 0.4 as float)
+	animate(n, "translation", [x, y], seconds)
+end sub
+
+sub fade(n as object, opacity as float, seconds = 0.3 as float)
+	animate(n, "opacity", opacity, seconds)
+end sub
+
+sub grow(n as object, scale as float, seconds = 0.2 as float)
+	animate(n, "scale", [scale, scale], seconds)
+end sub
+
+' Aparece de a poco.
+sub appear(n as object)
+	n.opacity = 0
+	fade(n, 1)
+end sub
+
+' Aviso breve en pantalla.
+sub toast(text as string)
+	host().showToast(text)
+end sub

@@ -1,0 +1,91 @@
+import "pkg:/ui/kit.bs"
+
+' Fila de botones en píldora: [{ text, icon, label, action, fill }]. Los de ícono son redondos y muestran el nombre
+' debajo solo con el foco.
+class Pills
+	public root as object
+	public selected = 0 as integer
+	public width = 0 as float
+	private list = [] as object
+	private views = [] as object
+	private small as boolean
+	private focused = false as boolean
+	private back as string
+
+	sub new(parent as object, x as dynamic, y as dynamic, small = false as boolean, back = "0xFFFFFF33" as string)
+		m.root = group(parent, x, y)
+		m.small = small
+		m.back = back
+	end sub
+
+	sub setButtons(list as object)
+		clearNode(m.root)
+		m.list = list
+		m.views = []
+		h = m.small ? 68 : 84
+		r = h / 2
+		gap = m.small ? 20 : 24
+		x = 0
+		for each b in list
+			frame = node("Group", m.root, { translation: [x, 0] })
+			name = invalid
+			icon = invalid
+			text = invalid
+			if b.icon = invalid
+				text = label(frame, r, 0, "semibold", m.small ? 26 : 30, WHITE, { height: h, vertAlign: "center", text: b.text })
+				w = widthOf(text) + h
+				if (b.maxWidth ?? 0) > 0 and w > b.maxWidth
+					w = b.maxWidth
+					text.width = w - h
+				end if
+			else
+				w = h
+				iconSize = m.small ? 32 : 38
+				icon = picture(frame, "i_" + b.icon, (h - iconSize) / 2, (h - iconSize) / 2, iconSize, iconSize, WHITE)
+				if (b.label ?? "") <> "" then name = label(frame, h / 2 - 200, h + 4, "semibold", 23, WHITE, { width: 400, horizAlign: "center", text: b.label, visible: false })
+			end if
+			pill = rounded(frame, Int(r), 0, 0, w, h, m.back)
+			frame.insertChild(pill, 0)
+			frame.scaleRotateCenter = [w / 2, h / 2]
+			m.views.Push({ frame: frame, pill: pill, text: text, icon: icon, name: name })
+			x += w + gap
+		end for
+		m.width = x - gap
+		if m.selected > list.Count() - 1 then m.selected = list.Count() - 1
+		if m.selected < 0 then m.selected = 0
+		m.paint(0)
+	end sub
+
+	private sub paint(seconds = 0.2 as float)
+		for i = 0 to m.views.Count() - 1
+			v = m.views[i]
+			on = m.focused and i = m.selected
+			v.pill.blendColor = on ? "0xFFFFFFFF" : m.back
+			if v.text <> invalid then v.text.color = on ? BLACK : WHITE
+			if v.icon <> invalid then v.icon.blendColor = on ? BLACK : WHITE
+			if v.name <> invalid then v.name.visible = on
+			grow(v.frame, on ? 1.06 : 1, seconds)
+		end for
+	end sub
+
+	function count() as integer
+		return m.list.Count()
+	end function
+
+	sub setFocus(on as boolean)
+		m.focused = on
+		m.paint()
+	end sub
+
+	function move(delta as integer) as boolean
+		target = m.selected + delta
+		if target < 0 or target >= m.list.Count() then return false
+		m.selected = target
+		m.paint()
+		return true
+	end function
+
+	sub pick()
+		if m.list.Count() > 0 then fire(m.list[m.selected].action)
+	end sub
+end class

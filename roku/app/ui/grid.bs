@@ -1,0 +1,344 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/pills.bs"
+import "pkg:/ui/rows.bs"
+
+const COLUMNS = 6
+const PITCH = 294
+
+function sorts() as object
+	return [
+		{ key: "SortName", text: "sort_name", order: "Ascending" }
+		{ key: "DateCreated,SortName", text: "sort_added", order: "Descending" }
+		{ key: "PremiereDate,SortName", text: "sort_released", order: "Descending" }
+		' Los recitales y videos caseros no tienen puntaje
+		{ key: "CriticRating,SortName", text: "sort_critics", order: "Descending", rated: true }
+		{ key: "CommunityRating,SortName", text: "sort_rating", order: "Descending", rated: true }
+		{ key: "Random", text: "sort_random", order: "Descending" }
+	]
+end function
+
+' Biblioteca completa, en grilla de pósters. Solo existen las tarjetas de las filas cercanas, y los títulos se piden por
+' partes a medida que se baja.
+class GridPage
+	public root as object
+	public current = false as boolean
+	public dead = false as boolean
+	private library as object
+	private filterable as boolean
+	private videos as boolean
+	private stepY as integer
+	private headroom as integer
+	private sort as object
+	private genre as dynamic
+	private unplayed = false as boolean
+	private genres = [] as object
+	private items = [] as object
+	private total = 0 as integer
+	private selected = 0 as integer
+	private onFilters = false as boolean
+	private focused = false as boolean
+	private wantsFocus = false as boolean
+	private y = 0 as float
+	private cards = {} as object
+	private body as object
+	private filters as object
+	private list as object
+	private empty as object
+	private loading as dynamic
+	private asking as dynamic
+
+	' library: { types, parent, name }.
+	sub new(parent as object, library as object)
+		m.library = library
+		m.filterable = library.types <> "BoxSet"
+		m.videos = library.types = "Video,MusicVideo"
+		' Los videos llevan el nombre siempre a la vista, en dos renglones
+		m.stepY = 440 + (m.videos ? 56 : 16)
+		m.headroom = m.filterable ? 252 : 168
+		all = sorts()
+		m.sort = all[0]
+		for each s in all
+			if s.text = host().sorts[library.types] then m.sort = s
+		end for
+		m.root = group(parent)
+		m.root.visible = false
+		m.body = group(m.root)
+		m.list = group(m.body, SIDE, m.headroom)
+		m.filters = new Pills(m.body, SIDE, 156, true)
+		m.empty = label(m.root, 0, 520, "medium", 36, SOFT, { width: 1920, horizAlign: "center" })
+		if m.filterable
+			m.paintFilters()
+			m.asking = work("genres", { parent: library.parent, types: library.types }, handler(m, "gotGenres"))
+		end if
+		m.refresh()
+	end sub
+
+	sub gotGenres(r as dynamic, _arg as dynamic)
+		m.asking = invalid
+		if m.dead or r.failed <> invalid then return
+		m.genres = r.genres
+		if m.videos and m.genres.Count() > 0 then m.paintFilters()
+	end sub
+
+	private sub load(from as integer)
+		abandon(m.loading)
+		m.loading = work("library", { parent: m.library.parent, types: m.library.types, sort: m.sort.key, order: m.sort.order, genre: m.genre, unplayed: m.unplayed, from: from, count: from = 0 ? m.items.Count() : 0 }, handler(m, "received"))
+	end sub
+
+	' Al azar, actualizar no vuelve a barajar.
+	sub refresh()
+		if m.sort.key = "Random" and m.items.Count() > 0 then return
+		m.load(0)
+	end sub
+
+	sub received(r as dynamic, _arg as dynamic)
+		m.loading = invalid
+		if m.dead then return
+		if r.failed <> invalid
+			toast(t("library_failed"))
+			return
+		end if
+		if r.from > 0
+			m.items.Append(r.items)
+			m.total = r.total
+			m.render()
+			return
+		end if
+		m.empty.text = r.items.Count() > 0 ? "" : t(m.genre <> invalid or m.unplayed ? "nothing_matches" : "nothing_yet")
+		' Sin novedades en la primera parte y con la misma cantidad, queda todo como estaba
+		head = []
+		for i = 0 to r.items.Count() - 1
+			if i < m.items.Count() then head.Push(m.items[i])
+		end for
+		if m.items.Count() > 0 and m.total = r.total and sameItems(r.items, head) then return
+		first = m.items.Count() = 0
+		old = first ? "" : m.items[m.selected].id
+		m.items = r.items
+		m.total = r.total
+		at = indexOfId(m.items, old)
+		m.selected = at < 0 ? 0 : at
+		if m.items.Count() = 0 then m.onFilters = true
+		m.clear()
+		m.scrollTo(m.targetFor(m.selected), 0)
+		if first then appear(m.list)
+		if m.current then host().backdrop.show(m.art(), true)
+		if m.wantsFocus and m.items.Count() > 0
+			m.wantsFocus = false
+			m.onFilters = false
+		end if
+		m.paintFocus(m.focused)
+	end sub
+
+	private function art() as dynamic
+		for each it in m.items
+			if it.backdrop <> invalid then return it.backdrop
+		end for
+		return invalid
+	end function
+
+	private sub paintFilters()
+		list = []
+		if m.videos then list.Push({ text: t("shuffle"), action: handler(m, "shuffleAll") })
+		list.Push({ text: t("sort_button", t(m.sort.text)), action: handler(m, "chooseSort") })
+		genre = { text: m.genre ?? t("genre"), action: handler(m, "chooseGenre"), maxWidth: 520 }
+		if not m.videos then list.Push(genre)
+		list.Push({ text: (m.unplayed ? "✓  " : "") + t("unwatched"), action: handler(m, "toggleUnplayed") })
+		' Los videos no suelen tener género. Va al final porque aparece cuando se sabe
+		if m.videos and m.genres.Count() > 0 then list.Push(genre)
+		m.filters.setButtons(list)
+	end sub
+
+	sub shuffleAll(_data as dynamic, _arg as dynamic)
+		host().play({ id: m.library.parent, type: "Videos", positionMs: 0 }, { shuffle: true })
+	end sub
+	sub chooseSort(_data as dynamic, _arg as dynamic)
+		options = []
+		for each s in sorts()
+			if not m.videos or s.rated <> true then options.Push({ label: t(s.text), selected: s.text = m.sort.text, action: handler(m, "setSort", s) })
+		end for
+		host().choose(t("sort_by"), options)
+	end sub
+	sub setSort(_data as dynamic, sort as dynamic)
+		m.sort = sort
+		host().saveSort(m.library.types, sort.text)
+		m.refilter()
+	end sub
+	sub chooseGenre(_data as dynamic, _arg as dynamic)
+		options = [{ label: t("all_genres"), selected: m.genre = invalid, action: handler(m, "setGenre") }]
+		for each g in m.genres
+			options.Push({ label: g, selected: g = m.genre, action: handler(m, "setGenre", g) })
+		end for
+		host().choose(t("genre"), options)
+	end sub
+	sub setGenre(_data as dynamic, genre as dynamic)
+		m.genre = genre
+		m.refilter()
+	end sub
+	sub toggleUnplayed(_data as dynamic, _arg as dynamic)
+		m.unplayed = not m.unplayed
+		m.refilter()
+	end sub
+
+	private sub refilter()
+		m.paintFilters()
+		m.selected = 0
+		m.items = []
+		m.total = 0
+		m.clear()
+		m.scrollTo(0)
+		m.load(0)
+	end sub
+
+	private sub clear()
+		for each key in m.cards
+			removeNode(m.cards[key].root)
+		end for
+		m.cards = {}
+	end sub
+
+	private function targetFor(i as integer) as float
+		row = i \ COLUMNS
+		' La primera fila deja ver las pestañas; en las demás queda asomada la anterior
+		if row = 0 then return 0
+		rows = (m.total + COLUMNS - 1) \ COLUMNS
+		most = m.headroom + rows * m.stepY + 40 - 1080
+		target = row * m.stepY + m.headroom - 220
+		if target > most then target = most
+		return target < 0 ? 0 : target
+	end function
+
+	private sub scrollTo(y as float, seconds = 0.45 as float)
+		m.y = y
+		m.render()
+		slide(m.body, 0, -y, seconds)
+		fade(m.filters.root, y >= 140 ? 0 : 1 - y / 140, seconds)
+		if m.current then host().scrolled(m, y)
+	end sub
+
+	private sub render()
+		top = Int((m.y - m.headroom) / m.stepY)
+		from = (top - 1) * COLUMNS
+		if from < 0 then from = 0
+		upTo = (top + 4) * COLUMNS
+		if upTo > m.items.Count() then upTo = m.items.Count()
+		for each key in m.cards.Keys()
+			i = key.ToInt()
+			if not m.current or i < from - COLUMNS or i >= upTo + COLUMNS
+				removeNode(m.cards[key].root)
+				m.cards.Delete(key)
+			end if
+		end for
+		if not m.current then return
+		for i = from to upTo - 1
+			key = i.ToStr()
+			if not m.cards.DoesExist(key)
+				m.cards[key] = new Card(m.list, m.items[i], "poster", (i mod COLUMNS) * PITCH, (i \ COLUMNS) * m.stepY, m.videos)
+				if m.focused and not m.onFilters and i = m.selected then m.cards[key].setFocus(true, 0)
+			end if
+		end for
+		' Faltando poco para el final de lo que hay, se pide la parte que sigue
+		if m.loading = invalid and m.items.Count() < m.total and upTo + 4 * COLUMNS >= m.items.Count() then m.load(m.items.Count())
+	end sub
+
+	private sub selectItem(i as integer)
+		m.paintFocus(false)
+		m.onFilters = false
+		m.selected = i
+		m.scrollTo(m.targetFor(i))
+		m.paintFocus(m.focused)
+	end sub
+
+	private sub paintFocus(on as boolean)
+		if m.onFilters
+			m.filters.setFocus(on)
+			return
+		end if
+		c = m.cards[m.selected.ToStr()]
+		if c <> invalid then c.setFocus(on)
+	end sub
+
+	sub setFocus(on as boolean)
+		m.focused = on
+		m.paintFocus(on)
+	end sub
+
+	function focusContent() as boolean
+		if m.items.Count() = 0
+			if not m.filterable then return false
+			' Todavía no llegó: al llegar, el foco pasa a los pósters
+			m.wantsFocus = not m.onFilters
+			m.onFilters = true
+		end if
+		m.setFocus(true)
+		return true
+	end function
+
+	sub key(k as string, _repeats as integer)
+		m.wantsFocus = false
+		if m.onFilters
+			if k = "left" then m.filters.move(-1)
+			if k = "right" then m.filters.move(1)
+			if k = "up" then host().focusNav()
+			if k = "down" and m.items.Count() > 0
+				m.paintFocus(false)
+				m.selectItem(m.selected)
+			end if
+			return
+		end if
+		s = m.selected
+		column = s mod COLUMNS
+		last = m.items.Count() - 1
+		if k = "left" and column > 0
+			m.selectItem(s - 1)
+		else if k = "right" and column < COLUMNS - 1 and s < last
+			m.selectItem(s + 1)
+		else if k = "up"
+			if s >= COLUMNS
+				m.selectItem(s - COLUMNS)
+			else if m.filterable
+				m.paintFocus(false)
+				m.onFilters = true
+				m.paintFocus(true)
+			else
+				host().focusNav()
+			end if
+		else if k = "down" and s \ COLUMNS < last \ COLUMNS
+			m.selectItem(s + COLUMNS > last ? last : s + COLUMNS)
+		end if
+	end sub
+
+	sub ok()
+		if m.onFilters then m.filters.pick() else if m.items.Count() > 0 then host().open(m.items[m.selected])
+	end sub
+	sub hold()
+		if not m.onFilters then m.ok()
+	end sub
+
+	sub enter()
+		m.current = true
+		m.root.visible = true
+		appear(m.root)
+		m.scrollTo(m.y, 0)
+		host().backdrop.show(m.art(), true)
+	end sub
+
+	sub leave()
+		m.setFocus(false)
+		m.current = false
+		m.root.visible = false
+		m.clear()
+	end sub
+
+	sub destroy()
+		m.dead = true
+		abandon(m.loading)
+		abandon(m.asking)
+		removeNode(m.root)
+	end sub
+
+	function toTop() as boolean
+		if m.onFilters or m.selected < COLUMNS then return false
+		m.selectItem(0)
+		return true
+	end function
+end class

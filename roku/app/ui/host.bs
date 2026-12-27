@@ -1,0 +1,472 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/backdrop.bs"
+import "pkg:/ui/nav.bs"
+import "pkg:/ui/panel.bs"
+import "pkg:/ui/login.bs"
+import "pkg:/ui/home.bs"
+import "pkg:/ui/detail.bs"
+import "pkg:/ui/search.bs"
+import "pkg:/ui/grid.bs"
+import "pkg:/ui/settings.bs"
+import "pkg:/ui/player.bs"
+
+' Dirige la app: sesión, pantallas abiertas, a quién le tocan las teclas y qué está delante.
+class Stage
+	public session as object
+	public prefs as object
+	public sorts as object
+	public servers as object
+	' Lo último que se mezcló, para tenerlo a mano en Inicio.
+	public mixes as object
+	public videos as dynamic
+	public backdrop as object
+	' Última vez que se tocó el control.
+	public touched as object
+
+	private pagesLayer as object
+	private playerLayer as object
+	private panelLayer as object
+	private toastLayer as object
+	private root as object
+	private nav as object
+	private pages = [] as object
+	private home as dynamic
+	private login as dynamic
+	private player as dynamic
+	private panel as dynamic
+	private dialog as dynamic
+	private onNav = false as boolean
+	private pressing = false as boolean
+	private starting as dynamic
+	private mark = "" as string
+	private toastTimer as dynamic
+
+	' saved: lo que había en el registro.
+	sub new(saved as object)
+		scene = GetGlobalAA().top
+		di = CreateObject("roDeviceInfo")
+		m.session = {
+			server: saved.server ?? "", token: saved.token ?? "", userId: saved.user ?? "",
+			deviceId: di.GetChannelClientId(), deviceName: "Roku " + di.GetModelDisplayName().Replace("Roku ", "").Replace(Chr(34), ""), version: CreateObject("roAppInfo").GetVersion()
+		}
+		m.prefs = defaultPrefs()
+		if saved.prefs <> invalid then m.prefs.Append(saved.prefs)
+		m.sorts = {}
+		if saved.sorts <> invalid then m.sorts.Append(saved.sorts)
+		m.servers = saved.servers ?? []
+		m.mixes = saved.mixes ?? []
+		m.touched = CreateObject("roTimespan")
+		m.root = group(scene)
+		m.backdrop = new Backdrop(group(m.root))
+		m.pagesLayer = group(m.root)
+		m.nav = new Nav(m.root)
+		m.playerLayer = group(scene)
+		m.panelLayer = group(scene)
+		m.toastLayer = group(scene)
+		m.toastLayer.opacity = 0
+	end sub
+
+	sub begin()
+		if m.session.server <> "" and m.session.token <> "" then m.openHome() else m.showLogin()
+		after(60, handler(m, "checkLibrary"), true)
+		m.checkLibrary()
+	end sub
+
+	private sub save(changes as object)
+		GetGlobalAA().top.save = changes
+	end sub
+
+	' Sesión
+
+	private sub showLogin()
+		m.nav.root.visible = false
+		m.login = new Login(m.pagesLayer)
+	end sub
+
+	private sub openHome()
+		m.nav.root.visible = true
+		m.onNav = false
+		m.home = new HomePage(m.pagesLayer)
+		m.pages = [m.home]
+		m.home.enter()
+		m.home.setFocus(true)
+	end sub
+
+	sub setServer(found as object)
+		m.session.server = found.url
+		list = [found]
+		for each s in m.servers
+			if s.url <> found.url and list.Count() < 3 then list.Push(s)
+		end for
+		m.servers = list
+		m.save({ server: found.url, servers: list })
+	end sub
+
+	sub signedIn(given as object)
+		m.session.token = given.token
+		m.session.userId = given.userId
+		m.save({ token: given.token, user: given.userId })
+		m.login.destroy()
+		m.login = invalid
+		m.openHome()
+	end sub
+
+	sub signOut(_data as dynamic, _arg as dynamic)
+		' Con la sesión de antes: al terminar de armarse el trabajo ya la copió
+		work("signOut", {})
+		m.sessionExpired()
+	end sub
+
+	sub sessionExpired()
+		if m.login <> invalid then return
+		m.closePlayer()
+		m.closePanel()
+		abandon(m.starting)
+		m.starting = invalid
+		for i = m.pages.Count() - 1 to 0 step -1
+			if not sameObject(m.pages[i], m.home) then m.pages[i].destroy()
+		end for
+		m.home.destroy()
+		m.home = invalid
+		m.pages = []
+		m.session.token = ""
+		m.session.userId = ""
+		m.mixes = []
+		m.mark = ""
+		m.save({ token: invalid, user: invalid, mixes: invalid })
+		m.nav.reset()
+		m.setVideos(invalid)
+		m.backdrop.show(invalid, false)
+		m.showLogin()
+	end sub
+
+	' Preferencias
+
+	sub setPref(key as string, value as dynamic)
+		m.prefs[key] = value
+		m.save({ prefs: m.prefs })
+	end sub
+
+	' Orden elegido en cada pestaña, según los tipos que muestra.
+	sub saveSort(types as string, sort as string)
+		m.sorts[types] = sort
+		m.save({ sorts: m.sorts })
+	end sub
+
+	private sub setMixes(list as object)
+		m.mixes = list
+		m.save({ mixes: list })
+		m.changed()
+	end sub
+
+	sub removeMix(id as string)
+		list = []
+		for each i in m.mixes
+			if i <> id then list.Push(i)
+		end for
+		m.setMixes(list)
+	end sub
+
+	' Pantallas
+
+	private function top() as dynamic
+		return m.pages.Peek()
+	end function
+
+	' Hay algo delante de las pantallas.
+	function covered() as boolean
+		return m.player <> invalid or m.panel <> invalid or m.dialog <> invalid
+	end function
+
+	sub open(item as object)
+		m.top().leave()
+		m.onNav = false
+		m.nav.setFocus(false)
+		page = new DetailPage(m.pagesLayer, item)
+		m.pages.Push(page)
+		m.nav.root.visible = false
+		page.enter()
+		page.focusContent()
+	end sub
+
+	private sub pop()
+		page = m.pages.Pop()
+		page.leave()
+		page.destroy()
+		m.nav.root.visible = m.pages.Count() = 1
+		m.top().enter()
+		m.top().focusContent()
+	end sub
+
+	sub setVideos(library as dynamic)
+		m.videos = library
+		m.nav.setVideos(library = invalid ? invalid : library.name)
+	end sub
+
+	' Inicio queda armado para volver al instante; las demás se liberan.
+	sub showTab(name as string)
+		if m.pages.Count() <> 1 then return
+		old = m.pages[0]
+		if name = "home" and sameObject(old, m.home) then return
+		old.leave()
+		if not sameObject(old, m.home) then old.destroy()
+		page = m.home
+		if name = "movies" then page = new GridPage(m.pagesLayer, { types: "Movie" })
+		if name = "shows" then page = new GridPage(m.pagesLayer, { types: "Series" })
+		if name = "videos" then page = new GridPage(m.pagesLayer, m.videos)
+		if name = "collections" then page = new GridPage(m.pagesLayer, { types: "BoxSet" })
+		if name = "search" then page = new SearchPage(m.pagesLayer)
+		if name = "settings" then page = new SettingsPage(m.pagesLayer)
+		m.pages = [page]
+		page.enter()
+	end sub
+
+	sub focusNav()
+		if m.pages.Count() <> 1 then return
+		m.top().setFocus(false)
+		m.onNav = true
+		m.nav.show(true)
+		m.nav.setFocus(true)
+	end sub
+
+	sub focusPage()
+		if not m.top().focusContent() then return
+		m.onNav = false
+		m.nav.setFocus(false)
+	end sub
+
+	' Las pestañas solo existen en las pantallas de primer nivel y se van al bajar.
+	sub scrolled(_page as object, y as float)
+		if m.pages.Count() <= 1 then m.nav.show(y <= 48)
+	end sub
+
+	' Cambió algo del usuario (avance, visto): se refrescan las pantallas.
+	sub changed()
+		if m.home = invalid then return
+		if not sameObject(m.pages[0], m.home) then m.home.refresh()
+		for each p in m.pages
+			p.refresh()
+		end for
+	end sub
+
+	' Si en el servidor se agregó o se sacó algo, se refrescan las pantallas.
+	sub checkLibrary(_data = invalid as dynamic, _arg = invalid as dynamic)
+		if m.session.token = "" or m.covered() then return
+		work("mark", {}, handler(m, "marked", { token: m.session.token, asked: false }))
+	end sub
+
+	' Pedido a mano, desde Ajustes.
+	sub refreshAll(_data as dynamic, _arg as dynamic)
+		work("mark", {}, handler(m, "marked", { token: m.session.token, asked: true }))
+	end sub
+
+	sub marked(r as dynamic, how as dynamic)
+		if m.session.token <> how.token then return
+		if r.failed <> invalid
+			if how.asked then toast(t("no_connection"))
+			return
+		end if
+		before = m.mark
+		m.mark = r.mark
+		if how.asked or (before <> "" and before <> r.mark) then m.changed()
+		if how.asked then toast(t("refreshed"))
+	end sub
+
+	' Reproducción
+
+	' how: { fromStart, shuffle }.
+	sub play(item as object, how as object)
+		if m.starting <> invalid or m.player <> invalid then return
+		m.starting = work("queue", { id: item.id, kind: item.type, positionMs: item.positionMs, fromStart: how.fromStart = true, shuffle: how.shuffle = true }, handler(m, "ready", { shuffle: how.shuffle = true, id: item.id }))
+	end sub
+
+	sub ready(r as dynamic, how as dynamic)
+		m.starting = invalid
+		if m.login <> invalid or m.player <> invalid then return
+		if r.failed <> invalid
+			toast(t("play_failed_why", r.failed.message))
+			return
+		end if
+		if r.ids.Count() = 0
+			toast(t("nothing_to_play"))
+			return
+		end if
+		m.closePanel()
+		m.root.visible = false
+		m.player = new Player(m.playerLayer, r.ids, r.startMs, how.shuffle)
+		if how.shuffle and how.id <> invalid then m.setMixes(recent(m.mixes, how.id))
+	end sub
+
+	sub closePlayer(why = "" as string)
+		if m.player = invalid then return
+		p = m.player
+		m.player = invalid
+		p.destroy()
+		m.root.visible = true
+		if why <> "" then toast(why)
+	end sub
+
+	' Lo que está delante
+
+	sub choose(title as string, options as object)
+		m.closePanel()
+		m.panel = new Panel(m.panelLayer, title, options, m.player <> invalid)
+	end sub
+
+	sub closePanel()
+		if m.panel = invalid then return
+		m.panel.destroy()
+		m.panel = invalid
+	end sub
+
+	private sub pickOption()
+		action = m.panel.action()
+		m.closePanel()
+		' Primero se cierra: la acción puede abrir otro panel
+		if m.player <> invalid then m.player.panelClosed()
+		fire(action)
+	end sub
+
+	' Teclado de Roku. h recibe el texto si se confirma.
+	sub askText(title as string, text as string, secret as boolean, h as object)
+		if m.dialog <> invalid then return
+		d = node("StandardKeyboardDialog", invalid, { title: title, text: text, buttons: [t("keyboard_done"), t("cancel")] })
+		d.textEditBox.secureMode = secret
+		d.textEditBox.cursorPosition = text.Len()
+		d.textEditBox.maxTextLength = 200
+		m.dialog = d
+		listen(d, "buttonSelected", handler(m, "answered", h))
+		listen(d, "wasClosed", handler(m, "dialogClosed"))
+		GetGlobalAA().top.dialog = d
+	end sub
+
+	sub answered(button as dynamic, h as dynamic)
+		if m.dialog = invalid then return
+		d = m.dialog
+		text = d.text
+		m.dialogClosed()
+		d.close = true
+		if button = 0 then fire(h, text)
+	end sub
+
+	sub dialogClosed(_data = invalid as dynamic, _arg = invalid as dynamic)
+		if m.dialog = invalid then return
+		unlisten(m.dialog, "buttonSelected")
+		unlisten(m.dialog, "wasClosed")
+		m.dialog = invalid
+		GetGlobalAA().top.setFocus(true)
+	end sub
+
+	sub showToast(text as string)
+		clearNode(m.toastLayer)
+		words = label(m.toastLayer, 0, 0, "medium", 30, WHITE, { height: 84, vertAlign: "center", text: text })
+		w = widthOf(words)
+		if w > 1312
+			w = 1312
+			words.width = w
+		end if
+		x = (1920 - w) / 2
+		' Abajo están los controles del reproductor y los paneles
+		y = m.player = invalid ? 916 : 60
+		words.translation = [x, y]
+		m.toastLayer.insertChild(rounded(m.toastLayer, 42, x - 44, y, w + 88, 84, "0x3A3A3CFA"), 0)
+		fade(m.toastLayer, 1, 0.25)
+		cancel(m.toastTimer)
+		m.toastTimer = after(4, handler(m, "hideToast"))
+	end sub
+
+	sub hideToast(_data as dynamic, _arg as dynamic)
+		m.toastTimer = invalid
+		fade(m.toastLayer, 0, 0.25)
+	end sub
+
+	' Teclas
+
+	private sub back()
+		if m.panel <> invalid
+			m.closePanel()
+			if m.player <> invalid then m.player.panelBack()
+			return
+		end if
+		if m.player <> invalid
+			m.player.key("back", 0)
+			return
+		end if
+		if m.login <> invalid
+			if not m.login.back() then m.leaveApp()
+			return
+		end if
+		if m.pages.Count() > 1
+			m.pop()
+			return
+		end if
+		if not m.onNav and m.top().toTop() then return
+		if m.nav.selected = 0
+			m.leaveApp()
+		else if m.onNav
+			m.nav.selectTab(0)
+			m.nav.flush()
+		else
+			m.focusNav()
+		end if
+	end sub
+
+	private sub leaveApp()
+		GetGlobalAA().top.leave = true
+	end sub
+
+	' repeats: cuántas veces se repitió la tecla por estar apretada; 0 en la primera.
+	sub key(k as string, repeats as integer)
+		if k = "back"
+			if repeats = 0 then m.back()
+			return
+		end if
+		if m.panel <> invalid
+			if k = "OK" then m.pickOption() else m.panel.key(k)
+			return
+		end if
+		if m.player <> invalid
+			m.player.key(k, repeats)
+			return
+		end if
+		if k = "OK"
+			if m.login <> invalid
+				m.login.ok()
+			else if m.onNav
+				m.nav.key(k)
+			else
+				' El toque corto se resuelve al soltar: sostener abre más opciones
+				m.pressing = true
+			end if
+			return
+		end if
+		if m.login <> invalid
+			m.login.key(k)
+		else if m.onNav
+			m.nav.key(k)
+		else if k = "play"
+			m.pressing = false
+			m.top().ok()
+		else
+			m.top().key(k, repeats)
+		end if
+	end sub
+
+	sub released()
+		if not m.pressing then return
+		m.pressing = false
+		if not m.covered() and m.login = invalid then m.top().ok()
+	end sub
+
+	sub hold()
+		if not m.pressing then return
+		m.pressing = false
+		m.top().hold()
+	end sub
+end class
+
+' Las clases son objetos comunes: para saber si dos son el mismo se compara su nodo.
+function sameObject(a as dynamic, b as dynamic) as boolean
+	if a = invalid or b = invalid then return false
+	return a.root.isSameNode(b.root)
+end function

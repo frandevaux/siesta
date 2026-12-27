@@ -1,0 +1,309 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/pills.bs"
+import "pkg:/lib/servers.bs"
+
+' Dirección del servidor (encontrada en la red o a mano) y después Quick Connect o usuario y contraseña.
+class Login
+	private root as object
+	private mode = "" as string
+	private title as object
+	private help as object
+	private code as object
+	private fieldsBox as object
+	private buttons as object
+	' Lo que se puede enfocar, de arriba abajo: { kind, view, ... }. Los botones van juntos en el último lugar
+	private stops = [] as object
+	private at = 0 as integer
+	private servers = [] as object
+	private typed = {} as object
+	private noQuickConnect = false as boolean
+	private task as dynamic
+	private search as dynamic
+	private touched = false as boolean
+
+	sub new(parent as object)
+		m.root = group(parent)
+		m.title = label(m.root, 0, 300, "display_bold", 68, WHITE, { width: 1920, horizAlign: "center" })
+		m.help = label(m.root, 400, 408, "regular", 32, SOFT, { width: 1120, horizAlign: "center", wrap: true, maxLines: 3, lineSpacing: 6 })
+		m.code = label(m.root, 0, 560, "display_bold", 152, WHITE, { width: 1920, horizAlign: "center" })
+		m.fieldsBox = group(m.root)
+		m.buttons = new Pills(m.root, 0, 0)
+		m.typed = { address: shownAddress(host().session.server), name: "", password: "" }
+		for each s in host().servers
+			m.servers.Push(s)
+		end for
+		if host().session.server <> "" then m.quickConnect() else m.askServer()
+	end sub
+
+	private sub stopTask()
+		abandon(m.task)
+		m.task = invalid
+	end sub
+
+	private sub show(mode as string, title as string, help as string)
+		m.stopTask()
+		m.mode = mode
+		m.title.text = title
+		m.help.text = help
+		m.code.visible = mode = "code"
+		m.at = 0
+		m.build()
+	end sub
+
+	' Campos, servidores y botones de este paso, centrados.
+	private sub build()
+		clearNode(m.fieldsBox)
+		m.stops = []
+		y = 540
+		list = []
+		if m.mode = "server"
+			y = m.field(y, "address", "192.168.1.50:8096")
+			for each s in m.servers
+				y = m.serverPill(y, s)
+			end for
+			list = [{ text: t("connect"), action: handler(m, "connectTyped") }]
+		else if m.mode = "password"
+			y = m.field(y, "name", t("username"))
+			y = m.field(y, "password", t("password"))
+			list = [{ text: t("enter"), action: handler(m, "enter") }]
+			' Sin Quick Connect, volver al código no lleva a ningún lado
+			if m.noQuickConnect then list.Push({ text: t("change_server"), action: handler(m, "askServer") }) else list.Push({ text: t("use_quick_connect"), action: handler(m, "quickConnect") })
+		else
+			y = 760
+			list = [{ text: t("use_password"), action: handler(m, "askPassword") }, { text: t("change_server"), action: handler(m, "askServer") }]
+		end if
+		m.buttons.selected = 0
+		m.buttons.setButtons(list)
+		m.buttons.root.translation = [(1920 - m.buttons.width) / 2, y + 30]
+		m.stops.Push({ kind: "buttons" })
+		if m.at > m.stops.Count() - 1 then m.at = m.stops.Count() - 1
+		m.paint()
+	end sub
+
+	private function field(y as integer, key as string, hint as string) as integer
+		frame = group(m.fieldsBox, 540, y)
+		back = rounded(frame, 48, 0, 0, 840, 96, "0xFFFFFF24")
+		ring = picture(frame, "field.9", 0, 0, 840, 96)
+		value = m.typed[key]
+		shown = key = "password" ? String(value.Len(), "•") : value
+		label(frame, 48, 0, "medium", 38, value = "" ? FAINT : WHITE, { width: 744, height: 96, horizAlign: "center", vertAlign: "center", text: value = "" ? hint : shown })
+		m.stops.Push({ kind: "field", key: key, hint: hint, back: back, ring: ring })
+		return y + 116
+	end function
+
+	private function serverPill(y as integer, s as object) as integer
+		pill = new Pills(m.fieldsBox, 0, y)
+		pill.setButtons([{ text: joined2(s.name, shownAddress(s.url)), maxWidth: 1040, action: handler(m, "connectTo", s) }])
+		pill.root.translation = [(1920 - pill.width) / 2, y]
+		m.stops.Push({ kind: "server", pill: pill })
+		return y + 104
+	end function
+
+	private sub paint()
+		for i = 0 to m.stops.Count() - 1
+			s = m.stops[i]
+			on = i = m.at
+			if s.kind = "field"
+				s.back.blendColor = on ? "0xFFFFFF4D" : "0xFFFFFF24"
+				s.ring.visible = on
+			else if s.kind = "server"
+				s.pill.setFocus(on)
+			else
+				m.buttons.setFocus(on)
+			end if
+		end for
+	end sub
+
+	' Servidor
+
+	private function serverHelp() as string
+		if m.servers.Count() > 0 then return t("server_choose")
+		return t(m.search <> invalid ? "server_searching" : "server_help")
+	end function
+
+	sub askServer(problem = invalid as dynamic, _arg = invalid as dynamic)
+		if m.search = invalid and problem = invalid
+			m.search = work("discover", {}, handler(m, "searchEnded"))
+			listen(m.search, "progress", handler(m, "found"))
+		end if
+		m.show("server", t("your_server"), problem ?? m.serverHelp())
+		' Con un servidor a la vista alcanza con OK
+		if problem = invalid and m.servers.Count() > 0 then m.focusStop(1)
+	end sub
+
+	private sub focusStop(i as integer)
+		m.at = i
+		m.paint()
+	end sub
+
+	private sub addServer(s as object)
+		for each known in m.servers
+			if known.url = s.url then return
+		end for
+		if m.servers.Count() < 3 then m.servers.Push(s)
+	end sub
+
+	sub found(s as dynamic, _arg as dynamic)
+		was = m.serverHelp()
+		none = m.servers.Count() = 0
+		m.addServer(s)
+		if m.mode <> "server" or m.task <> invalid then return
+		if m.help.text = was then m.help.text = m.serverHelp()
+		onButtons = m.stops[m.at].kind = "buttons"
+		m.build()
+		if onButtons then m.focusStop(m.stops.Count() - 1)
+		if none and not m.touched then m.focusStop(1)
+	end sub
+
+	sub searchEnded(_r as dynamic, _arg as dynamic)
+		m.search = invalid
+		if m.mode = "server" and m.help.text = t("server_searching") then m.help.text = m.serverHelp()
+	end sub
+
+	sub connectTyped(_data as dynamic, _arg as dynamic)
+		m.connect(candidates(m.typed.address, networkPrefix(ownIp())), m.typed.address.Trim())
+	end sub
+
+	sub connectTo(_data as dynamic, s as dynamic)
+		m.connect([s.url], shownAddress(s.url))
+	end sub
+
+	private sub connect(urls as object, shown as string)
+		if urls.Count() = 0 then return
+		m.stopTask()
+		m.help.text = t("connecting")
+		m.task = work("connect", { urls: urls }, handler(m, "connected", shown))
+	end sub
+
+	sub connected(r as dynamic, shown as dynamic)
+		m.task = invalid
+		if r.found = invalid
+			m.askServer(t("no_server", shown))
+			return
+		end if
+		host().setServer(r.found)
+		m.typed.address = shownAddress(r.found.url)
+		m.addServer(r.found)
+		m.quickConnect()
+	end sub
+
+	' Quick Connect
+
+	sub quickConnect(_data = invalid as dynamic, _arg = invalid as dynamic)
+		m.noQuickConnect = false
+		m.show("code", "Quick Connect", t("quick_connect_help"))
+		m.code.text = "······"
+		m.task = work("quickConnect", {}, handler(m, "approved"))
+		listen(m.task, "progress", handler(m, "codeChanged"))
+	end sub
+
+	sub codeChanged(p as dynamic, _arg as dynamic)
+		if p.code <> invalid
+			m.code.text = p.code
+			m.help.text = t("quick_connect_help")
+		else
+			m.help.text = t("quick_connect_retry", p.problem)
+		end if
+	end sub
+
+	sub approved(r as dynamic, _arg as dynamic)
+		m.task = invalid
+		if r.off = true
+			m.noQuickConnect = true
+			m.askPassword(t("quick_connect_off"))
+		else if r.failed = invalid
+			host().signedIn(r)
+		end if
+	end sub
+
+	' Contraseña
+
+	sub askPassword(notice = invalid as dynamic, _arg = invalid as dynamic)
+		m.typed.password = ""
+		m.show("password", t("sign_in"), notice ?? t("sign_in_help"))
+	end sub
+
+	sub enter(_data = invalid as dynamic, _arg = invalid as dynamic)
+		if m.task <> invalid then return
+		if m.typed.name.Trim() = ""
+			m.focusStop(0)
+			return
+		end if
+		m.help.text = t("entering")
+		m.task = work("signIn", { name: m.typed.name.Trim(), password: m.typed.password }, handler(m, "entered"))
+	end sub
+
+	sub entered(r as dynamic, _arg as dynamic)
+		m.task = invalid
+		m.typed.password = ""
+		if r.failed = invalid
+			host().signedIn(r)
+			return
+		end if
+		m.at = 1
+		m.build()
+		m.help.text = r.failed.code = 401 ? t("wrong_password") : t("sign_in_failed", r.failed.message)
+	end sub
+
+	' Teclas
+
+	sub typedText(text as dynamic, key as dynamic)
+		m.typed[key] = text
+		if key = "address"
+			urls = candidates(text, networkPrefix(ownIp()))
+			m.help.text = urls.Count() > 0 ? t("server_trying", shownAddress(urls[0])) : m.serverHelp()
+		end if
+		' Del campo se pasa a lo que sigue: la contraseña o el botón
+		m.at = key = "name" ? 1 : m.stops.Count() - 1
+		m.build()
+	end sub
+
+	sub key(k as string)
+		m.touched = true
+		if k = "up" and m.at > 0 then m.focusStop(m.at - 1)
+		if k = "down" and m.at < m.stops.Count() - 1 then m.focusStop(m.at + 1)
+		if m.stops[m.at].kind = "buttons"
+			if k = "left" then m.buttons.move(-1)
+			if k = "right" then m.buttons.move(1)
+		end if
+	end sub
+
+	sub ok()
+		m.touched = true
+		s = m.stops[m.at]
+		if s.kind = "field"
+			host().askText(s.key = "address" ? t("your_server") : s.hint, m.typed[s.key], s.key = "password", handler(m, "typedText", s.key))
+		else if s.kind = "server"
+			s.pill.pick()
+		else
+			m.buttons.pick()
+		end if
+	end sub
+
+	' Atrás vuelve de la contraseña al código; false si no hay a dónde volver.
+	function back() as boolean
+		if m.mode <> "password" then return false
+		if m.noQuickConnect then m.askServer() else m.quickConnect()
+		return true
+	end function
+
+	sub destroy()
+		m.stopTask()
+		abandon(m.search)
+		m.search = invalid
+		m.typed.password = ""
+		removeNode(m.root)
+	end sub
+end class
+
+function joined2(a as string, b as string) as string
+	return a = "" ? b : `${a}  ·  ${b}`
+end function
+
+function ownIp() as string
+	addresses = CreateObject("roDeviceInfo").GetIPAddrs()
+	for each name in addresses
+		if networkPrefix(addresses[name]) <> "" then return addresses[name]
+	end for
+	return ""
+end function

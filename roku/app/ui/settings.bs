@@ -1,0 +1,180 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/lib/servers.bs"
+import "pkg:/lib/languages.bs"
+
+const SETTING_PITCH = 104
+
+function defaultPrefs() as object
+	return {
+		' vacío = apagados
+		subtitleLanguage: inSpanish() ? LATIN : ""
+		' En porcentaje: un decimal guardado puede no volver igual
+		subtitleSize: 100
+		intros: "ask" ' "ask", "auto" u "off"
+		back: 10
+		forward: 30
+		maxMbps: 200
+	}
+end function
+
+function qualities() as object
+	return [[t("quality_max"), 200], ["40 Mbps", 40], ["20 Mbps", 20], ["10 Mbps", 10], ["6 Mbps", 6], ["3 Mbps", 3]]
+end function
+
+function secondsOptions(list as object) as object
+	result = []
+	for each s in list
+		result.Push([t("seconds", s), s])
+	end for
+	return result
+end function
+
+class SettingsPage
+	public root as object
+	private list as object
+	private rows = [] as object
+	private at = 0 as integer
+	private focused = false as boolean
+	private y = 0 as float
+
+	sub new(parent as object)
+		m.root = group(parent)
+		m.root.visible = false
+		m.list = group(m.root)
+		m.build()
+	end sub
+
+	private sub build()
+		clearNode(m.list)
+		m.rows = []
+		prefs = host().prefs
+		y = m.title(t("section_playback"), 196)
+		y = m.pick(y, t("start_subtitles"), "subtitleLanguage", [[t("subtitles_off"), ""], [t("english"), "en"], [t("latin_spanish"), LATIN], [t("spanish"), "es"],
+			[t("portuguese"), "pt"], [t("french"), "fr"], [t("italian"), "it"], [t("german"), "de"], [t("japanese"), "ja"], [t("korean"), "ko"]])
+		y = m.pick(y, t("subtitle_size"), "subtitleSize", [[t("size_small"), 80], [t("size_normal"), 100], [t("size_large"), 125], [t("size_huge"), 150]])
+		y = m.pick(y, t("intros"), "intros", [[t("intros_ask"), "ask"], [t("intros_auto"), "auto"], [t("intros_off"), "off"]])
+		y = m.pick(y, t("skip_forward"), "forward", secondsOptions([10, 15, 30, 60]))
+		y = m.pick(y, t("skip_back"), "back", secondsOptions([5, 10, 15, 30]))
+		y = m.pick(y, t("max_quality"), "maxMbps", qualities())
+		y = m.title(t("account"), y + 28)
+		y = m.row(y, t("server"), shownAddress(host().session.server), invalid)
+		y = m.row(y, t("refresh"), "", handler(host(), "refreshAll"))
+		y = m.row(y, t("sign_out"), "", handler(m, "askSignOut"))
+		m.row(y, t("version"), host().session.version, invalid)
+		m.paint()
+	end sub
+
+	private function title(text as string, y as float) as float
+		label(m.list, 400, y, "semibold", 26, FAINT, { text: text })
+		return y + 48
+	end function
+
+	private function row(y as float, name as string, value as string, action as dynamic) as float
+		frame = group(m.list, 360, y)
+		back = rounded(frame, 24, 0, 0, 1200, 92, "0x1C1C1EFF")
+		text = label(frame, 40, 0, "medium", 32, WHITE, { height: 92, vertAlign: "center", text: name })
+		right = label(frame, 560, 0, "regular", 30, SOFT, { width: 600, height: 92, vertAlign: "center", horizAlign: "right", text: value })
+		m.rows.Push({ y: y, back: back, text: text, value: right, action: action })
+		return y + SETTING_PITCH
+	end function
+
+	private function pick(y as float, name as string, key as string, options as object) as float
+		value = ""
+		for each o in options
+			if o[1] = host().prefs[key] then value = o[0]
+		end for
+		return m.row(y, name, value, handler(m, "choose", { name: name, key: key, options: options }))
+	end function
+
+	sub choose(_data as dynamic, what as dynamic)
+		list = []
+		for each o in what.options
+			list.Push({ label: o[0], selected: o[1] = host().prefs[what.key], action: handler(m, "chosen", { key: what.key, value: o[1] }) })
+		end for
+		host().choose(what.name, list)
+	end sub
+
+	sub chosen(_data as dynamic, what as dynamic)
+		host().setPref(what.key, what.value)
+		m.build()
+	end sub
+
+	sub askSignOut(_data as dynamic, _arg as dynamic)
+		host().choose(t("sign_out_ask"), [{ label: t("cancel"), plain: true }, { label: t("sign_out"), plain: true, action: handler(host(), "signOut") }])
+	end sub
+
+	private sub paint()
+		for i = 0 to m.rows.Count() - 1
+			r = m.rows[i]
+			on = m.focused and i = m.at
+			r.back.blendColor = on ? "0xFFFFFFFF" : "0x1C1C1EFF"
+			r.text.color = on ? BLACK : WHITE
+			r.value.color = on ? "0x00000099" : SOFT
+		end for
+	end sub
+
+	private sub scrollTo(y as float)
+		m.y = y
+		slide(m.list, 0, -y, 0.3)
+		host().scrolled(m, y)
+	end sub
+
+	sub setFocus(on as boolean)
+		m.focused = on
+		m.paint()
+	end sub
+
+	function focusContent() as boolean
+		m.setFocus(true)
+		return true
+	end function
+
+	sub key(k as string, _repeats as integer)
+		if k = "up" and m.at = 0
+			host().focusNav()
+			return
+		end if
+		target = m.at + (k = "up" ? -1 : (k = "down" ? 1 : 0))
+		if target < 0 or target >= m.rows.Count() then return
+		m.at = target
+		m.paint()
+		' La primera fila deja ver las pestañas
+		top = m.rows[target].y
+		if target = 0 then
+			m.scrollTo(0)
+		else if top - m.y < 60 then
+			m.scrollTo(top - 60)
+		else if top + 92 - m.y > 1020 then
+			m.scrollTo(top + 92 - 1020)
+		end if
+	end sub
+
+	sub ok()
+		fire(m.rows[m.at].action)
+	end sub
+	sub hold()
+	end sub
+	sub refresh()
+	end sub
+
+	sub enter()
+		m.root.visible = true
+		appear(m.root)
+		host().backdrop.show(invalid, true)
+		host().scrolled(m, m.y)
+	end sub
+	sub leave()
+		m.setFocus(false)
+		m.root.visible = false
+	end sub
+	sub destroy()
+		removeNode(m.root)
+	end sub
+	function toTop() as boolean
+		if m.at = 0 then return false
+		m.at = 0
+		m.paint()
+		m.scrollTo(0)
+		return true
+	end function
+end class

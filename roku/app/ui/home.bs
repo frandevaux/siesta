@@ -1,0 +1,215 @@
+import "pkg:/ui/page.bs"
+import "pkg:/ui/hero.bs"
+import "pkg:/ui/featured.bs"
+
+const AUTO_MS = 10000
+' Con cuántos títulos por delante el carrusel pide más.
+const AHEAD = 5
+
+class HomePage extends BasePage
+	private home as dynamic
+	private store as dynamic
+	private featured = [] as object
+	private index = 0 as integer
+	private opened = false as boolean
+	private complete = false as boolean
+	private extending as dynamic
+	private loadingHome as dynamic
+	private again = false as boolean
+	private turned as object
+	private ticker as dynamic
+	' Título que estaba antes de un cambio automático.
+	private before as dynamic
+
+	sub new(parent as object)
+		super(parent)
+		m.header = new Hero(m.body, true)
+		m.turned = CreateObject("roTimespan")
+		m.ticker = after(0.25, handler(m, "advance"), true)
+		work("load", {}, handler(m, "loaded"))
+	end sub
+
+	' Lo guardado de la última vez, para dibujar sin esperar a la red.
+	sub loaded(r as dynamic, _arg as dynamic)
+		if m.dead then return
+		m.store = new Featured(r.featured)
+		m.home = r.home
+		if m.home <> invalid and m.openFeatured()
+			m.showHome()
+			m.store.prepare(m.home.upNext)
+		end if
+		m.refresh()
+	end sub
+
+	' Pone la tanda guardada en el carrusel; false si no hay.
+	private function openFeatured() as boolean
+		visible = m.featured.Count() > 0 ? m.featured[m.index].id : ""
+		items = m.store.openBatch(m.home.upNext, visible)
+		if items = invalid then return false
+		m.featured = items
+		m.index = 0
+		m.complete = false
+		abandon(m.extending)
+		m.extending = invalid
+		m.before = invalid
+		m.turned.Mark()
+		m.opened = true
+		return true
+	end function
+
+	override sub refresh()
+		if m.store = invalid then return
+		if m.loadingHome <> invalid
+			m.again = true
+			return
+		end if
+		m.loadingHome = work("home", { mixes: host().mixes }, handler(m, "received"))
+	end sub
+
+	sub received(r as dynamic, _arg as dynamic)
+		m.loadingHome = invalid
+		if m.dead then return
+		if r.failed <> invalid
+			if r.failed.code = 401
+				host().sessionExpired()
+				toast(t("signed_out"))
+				return
+			end if
+			if m.home <> invalid and m.rows.Count() = 0 then m.showHome()
+			toast(t("no_connection"))
+		else
+			if r.home <> invalid then m.home = r.home
+			if m.opened
+				if r.home <> invalid then m.showHome()
+			else if m.home <> invalid
+				' Primera vez: filas y carrusel aparecen juntos
+				m.store.prepare(m.home.upNext, handler(m, "firstBatch"))
+			end if
+		end if
+		if m.again
+			m.again = false
+			m.refresh()
+		end if
+	end sub
+
+	sub firstBatch(_r as dynamic, _arg as dynamic)
+		if m.dead then return
+		ready = m.openFeatured()
+		m.showHome()
+		if ready then m.store.prepare(m.home.upNext)
+	end sub
+
+	private sub showHome()
+		host().setVideos(m.home.videos)
+		m.sync()
+		rows = m.home.rows
+		' La primera fila entra completa debajo; los pósters no llevan texto a la vista
+		m.header.resize(rows.Count() > 0 and rows[0].style = "poster" ? 600 : 666)
+		m.setRows(rows)
+		m.turn(0)
+		if m.focused and m.section < 0 and m.featured.Count() = 0 and m.rows.Count() > 0 then m.go(0)
+	end sub
+
+	' El avance de un destacado que se empezó a ver sale de "Seguir viendo".
+	private sub sync()
+		for each f in m.featured
+			at = indexOfId(m.home.upNext, f.id)
+			if at >= 0 then f.started = true
+			if f.started = true then f.positionMs = at >= 0 ? m.home.upNext[at].positionMs : 0
+		end for
+	end sub
+
+	private sub turn(delta as integer)
+		n = m.featured.Count()
+		if n = 0 then return
+		m.index = (m.index + delta + n) mod n
+		it = m.featured[m.index]
+		m.header.bind(it)
+		m.header.setDots(n, m.index, delta)
+		m.setBackdrop(it.backdrop)
+		if delta <> 0 then m.store.seen(it.id)
+		' Cerca del final se suman más títulos; cuando no quedan, el carrusel da la vuelta. Primero se reserva la próxima
+		' apertura, para no gastarla acá
+		if not m.complete and m.extending = invalid and m.index >= n - AHEAD and not m.store.spent() then m.extending = m.store.extend(m.home.upNext, m.featured, handler(m, "extended"))
+	end sub
+
+	sub extended(r as dynamic, _arg as dynamic)
+		m.extending = invalid
+		if m.dead or r.failed <> invalid then return
+		if r.items.Count() = 0 then m.complete = true
+		m.featured.Append(r.items)
+		m.sync()
+		m.header.setDots(m.featured.Count(), m.index)
+	end sub
+
+	' Cambia solo, mientras el foco está en el carrusel y nadie toca el control.
+	sub advance(_data as dynamic, _arg as dynamic)
+		if m.featured.Count() < 2 or not m.current or host().covered() or not m.focused or m.section >= 0 then return
+		waited = m.turned.TotalMilliseconds()
+		quiet = host().touched.TotalMilliseconds()
+		if quiet < waited then waited = quiet
+		m.header.setProgress(waited / AUTO_MS)
+		if waited < AUTO_MS then return
+		m.before = m.featured[m.index]
+		m.turned.Mark()
+		m.turn(1)
+	end sub
+
+	override sub onEdge(delta as integer)
+		if m.turned.TotalMilliseconds() < 350 then return
+		m.turned.Mark()
+		m.before = invalid
+		m.turn(delta)
+	end sub
+
+	override sub onHeader()
+		if m.featured.Count() = 0 then return
+		' Si el título cambió solo justo antes de apretar OK, vale el que se estaba mirando
+		late = m.before <> invalid and m.turned.TotalMilliseconds() < 700
+		host().open(late ? m.before : m.featured[m.index])
+	end sub
+
+	' Sin destacados (biblioteca vacía o sin fondos) se arranca en la primera fila.
+	override function focusContent() as boolean
+		m.setFocus(true)
+		if m.section < 0 and m.featured.Count() = 0
+			if m.rows.Count() = 0 then return false
+			m.go(0)
+		end if
+		return true
+	end function
+
+	override sub onItem(row as object, item as object)
+		if row.style = "landscape" then host().play(item, { shuffle: row.mix = true }) else host().open(item)
+	end sub
+
+	override sub onHold(row as object, item as object)
+		if row.mix <> true
+			host().open(item)
+			return
+		end if
+		options = [{ label: t("shuffle"), plain: true, action: handler(m, "shuffleMix", item) }]
+		' Una biblioteca entera no tiene ficha
+		if item.type <> "CollectionFolder" then options.Push({ label: t("view_details"), plain: true, action: handler(m, "openMix", item) })
+		options.Push({ label: t("remove_from_row"), plain: true, action: handler(m, "removeMix", item) })
+		host().choose(item.name, options)
+	end sub
+	sub shuffleMix(_data as dynamic, item as dynamic)
+		host().play(item, { shuffle: true })
+	end sub
+	sub openMix(_data as dynamic, item as dynamic)
+		host().open(item)
+	end sub
+	sub removeMix(_data as dynamic, item as dynamic)
+		host().removeMix(item.id)
+	end sub
+
+	override sub destroy()
+		cancel(m.ticker)
+		abandon(m.loadingHome)
+		abandon(m.extending)
+		if m.store <> invalid then m.store.close()
+		m.header.destroy()
+		super.destroy()
+	end sub
+end class
