@@ -1,0 +1,23 @@
+import "pkg:/lib/api.bs"
+
+sub init()
+	m.top.functionName = "work"
+end sub
+
+' result: lo que devolvió el trabajo, o { failed: { message, code } }.
+sub work()
+	job = jobTable()[m.top.name]
+	try
+		result = job(m.top.params)
+	catch e
+		' Un error propio trae code; cualquier otro es una falla del programa y conviene que se vea en la consola
+		if e.code = invalid
+			print "Falla en "; m.top.name; ": "; e.message
+			for each frame in e.backtrace ?? []
+				print "  "; frame.filename; ":"; frame.line_number
+			end for
+		end if
+		result = { failed: { message: e.message ?? "?", code: e.code ?? -1 } }
+	end try
+	m.top.result = result
+end sub

@@ -1,0 +1,692 @@
+import "pkg:/lib/http.bs"
+import "pkg:/lib/models.bs"
+import "pkg:/lib/languages.bs"
+import "pkg:/lib/profile.bs"
+import "pkg:/lib/servers.bs"
+import "pkg:/lib/subtitles.bs"
+
+' Lo que la app le pide al servidor. Cada job_ corre en su propia Task (components/Job): recibe un objeto y devuelve otro.
+
+' De menor a mayor trabajo para el servidor: archivo tal cual, reempaquetado, recodificado.
+const DIRECT = 0
+const REMUX = 1
+const TRANSCODE = 2
+
+const PAGE_SIZE = 120
+const OVERVIEW_LENGTH = 420
+
+function jobTable() as object
+	return {
+		connect: job_connect, discover: job_discover, quickConnect: job_quickConnect, signIn: job_signIn, signOut: job_signOut,
+		load: job_load, save: job_save, home: job_home, pick: job_pick, mark: job_mark, library: job_library, genres: job_genres,
+		detail: job_detail, search: job_search, item: job_item, played: job_played, favorite: job_favorite,
+		queue: job_queue, playback: job_playback, extras: job_extras, subtitle: job_subtitle, tile: job_tile, clean: job_clean
+	}
+end function
+
+function userQuery() as object
+	return { userId: m.top.session.userId }
+end function
+
+function merged(a as object, b as object) as object
+	result = {}
+	result.Append(a)
+	result.Append(b)
+	return result
+end function
+
+function cardImages() as object
+	return { enableImageTypes: "Primary,Backdrop,Thumb,Logo", imageTypeLimit: 1 }
+end function
+
+function listQuery(q as object) as object
+	return merged(merged(merged(userQuery(), cardImages()), { enableTotalRecordCount: false }), q)
+end function
+
+function itemsOf(data as dynamic) as object
+	return data = invalid or data.Items = invalid ? [] : data.Items
+end function
+
+' Los títulos cruzan al hilo que dibuja copiados campo por campo: van con lo justo.
+function slim(items as object) as object
+	for each it in items
+		if it.overview <> invalid and it.overview.Len() > OVERVIEW_LENGTH then it.overview = it.overview.Left(OVERVIEW_LENGTH) + "…"
+		while it.genres.Count() > 2
+			it.genres.Pop()
+		end while
+	end for
+	return items
+end function
+
+function getItems(path as string, q as object) as object
+	return slim(parseItems(itemsOf(getJson(path, q))))
+end function
+
+' Ingreso
+
+function publicInfo(url as string, timeoutMs as integer) as dynamic
+	try
+		info = parsed(request("GET", url + "/System/Info/Public", invalid, timeoutMs))
+		if info <> invalid and info.Id <> invalid then return { url: url, name: info.ServerName ?? "" }
+	catch e
+	end try
+	return invalid
+end function
+
+function job_connect(p as object) as object
+	for each url in p.urls
+		found = publicInfo(url, 8000)
+		if found <> invalid then return { found: found }
+	end for
+	return {}
+end function
+
+function deviceIp() as string
+	addresses = CreateObject("roDeviceInfo").GetIPAddrs()
+	for each name in addresses
+		if networkPrefix(addresses[name]) <> "" then return addresses[name]
+	end for
+	return ""
+end function
+
+' Busca servidores en la red de la tele: primero la difusión de Jellyfin (puerto 7359) y después el puerto de siempre en
+' cada dirección, porque un servidor en Docker no suele contestar la difusión. Avisa cada uno por progress.
+function job_discover(_p as object) as object
+	prefix = networkPrefix(deviceIp())
+	if prefix = "" then return {}
+	found = {}
+	port = CreateObject("roMessagePort")
+	udp = CreateObject("roDatagramSocket")
+	udp.SetMessagePort(port)
+	udp.SetBroadcast(true)
+	here = CreateObject("roSocketAddress")
+	here.SetPort(0)
+	udp.SetAddress(here)
+	target = CreateObject("roSocketAddress")
+	target.SetAddress("255.255.255.255:7359")
+	udp.SetSendToAddress(target)
+	udp.NotifyReadable(true)
+	udp.SendStr("Who is JellyfinServer?")
+
+	pending = {}
+	last = 0
+	quiet = CreateObject("roTimespan")
+	while last < 254 or pending.Count() > 0 or quiet.TotalMilliseconds() < 3000
+		while last < 254 and pending.Count() < 24
+			last++
+			url = `http://${prefix}${last}:${JELLYFIN_PORT}`
+			transfer = newTransfer(url + "/System/Info/Public", port)
+			if transfer.AsyncGetToString() then pending[transfer.GetIdentity().ToStr()] = { transfer: transfer, url: url, since: CreateObject("roTimespan") }
+		end while
+		msg = Wait(200, port)
+		if Type(msg) = "roUrlEvent"
+			id = msg.GetSourceIdentity().ToStr()
+			if pending.DoesExist(id)
+				url = pending[id].url
+				pending.Delete(id)
+				if msg.GetResponseCode() = 200 then announce(found, url, parsed(msg.GetString()))
+			end if
+		else if Type(msg) = "roSocketEvent" and udp.IsReadable()
+			info = parsed(udp.ReceiveStr(2048))
+			if info <> invalid and info.Address <> invalid
+				real = publicInfo(trimSlashes(info.Address), 1500)
+				if real <> invalid then announce(found, real.url, { Id: info.Id, ServerName: real.name })
+			end if
+		end if
+		' Una dirección donde no hay nada no contesta: se la abandona
+		for each id in pending.Keys()
+			if pending[id].since.TotalMilliseconds() > 1500
+				pending[id].transfer.AsyncCancel()
+				pending.Delete(id)
+			end if
+		end for
+	end while
+	udp.Close()
+	return {}
+end function
+
+sub announce(found as object, url as string, info as dynamic)
+	if info = invalid or info.Id = invalid or found.DoesExist(info.Id) then return
+	found[info.Id] = true
+	m.top.progress = { url: url, name: info.ServerName ?? "" }
+end sub
+
+' Muestra un código y espera a que lo aprueben. Vencen a los 10 minutos: se pide otro un poco antes.
+function job_quickConnect(_p as object) as object
+	while true
+		started = false
+		try
+			begun = parsed(request("POST", server("/QuickConnect/Initiate")))
+			started = true
+			m.top.progress = { code: begun.Code }
+			for n = 1 to 280
+				Sleep(2000)
+				state = getJson("/QuickConnect/Connect", { secret: begun.Secret })
+				if state.Authenticated = true
+					return credentials(request("POST", server("/Users/AuthenticateWithQuickConnect"), { "Secret": begun.Secret }))
+				end if
+			end for
+		catch e
+			if not started and e.code = 401 then return { off: true }
+			m.top.progress = { problem: e.message }
+			Sleep(3000)
+		end try
+	end while
+	return {}
+end function
+
+function credentials(text as string) as object
+	data = parsed(text)
+	return { token: data.AccessToken, userId: data.User.Id }
+end function
+
+' La contraseña no se guarda en ningún lado.
+function job_signIn(p as object) as object
+	return credentials(request("POST", server("/Users/AuthenticateByName"), { "Username": p.name, "Pw": p.password }))
+end function
+
+function job_signOut(_p as object) as object
+	try
+		request("POST", server("/Sessions/Logout"), invalid, 5000)
+	catch e
+	end try
+	for each name in ["home", "featured"]
+		DeleteFile(cachePath(name))
+	end for
+	return {}
+end function
+
+' Caché: el registro tiene 32 KB en total, así que lo que se puede volver a pedir va a cachefs:/.
+
+function cachePath(name as string) as string
+	return `cachefs:/${name}-${m.top.session.userId}.json`
+end function
+
+function cached(name as string) as dynamic
+	text = ReadAsciiFile(cachePath(name))
+	return text = invalid or text = "" ? invalid : ParseJson(text)
+end function
+
+function job_load(_p as object) as object
+	return { home: cached("home"), featured: cached("featured") }
+end function
+
+function job_save(p as object) as object
+	WriteAsciiFile(cachePath(p.name), FormatJson(p.data))
+	return {}
+end function
+
+' Inicio
+
+function rowOf(title as string, style as string, items as object) as object
+	return { title: title, style: style, items: items, start: 0, mix: false }
+end function
+
+function filled(rows as object) as object
+	result = []
+	for each r in rows
+		if r.items.Count() > 0 then result.Push(r)
+	end for
+	return result
+end function
+
+' Devuelve {} si no cambió nada desde la última vez.
+function job_home(p as object) as object
+	views = []
+	videos = []
+	for each v in itemsOf(getJson("/UserViews", userQuery()))
+		kind = v.CollectionType ?? ""
+		isVideos = kind = "homevideos" or kind = "musicvideos"
+		if isVideos then videos.Push({ id: v.Id, name: v.Name })
+		if isVideos or kind = "movies" or kind = "tvshows" then views.Push({ id: v.Id, name: v.Name, videos: isVideos })
+	end for
+	list = [
+		{ url: server("/UserItems/Resume", listQuery({ limit: 12, mediaTypes: "Video", fields: "Overview" })) }
+		{ url: server("/Shows/NextUp", listQuery({ limit: 12, enableResumable: false, fields: "Overview" })) }
+		{ url: server("/Items", listQuery({ includeItemTypes: "BoxSet", recursive: true, sortBy: "SortName", limit: 30 })) }
+		{ url: server("/Items", listQuery({ includeItemTypes: "Movie,Series," + VIDEO_TYPES, recursive: true, filters: "IsFavorite", sortBy: "SortName", limit: 40 })) }
+	]
+	for each v in views
+		' Sin el tipo, una biblioteca de videos puede traer fotos y carpetas
+		list.Push({ url: server("/Items/Latest", merged(merged(userQuery(), cardImages()), { parentId: v.id, limit: 18, fields: "Overview,Genres", includeItemTypes: v.videos ? VIDEO_TYPES : invalid })) })
+	end for
+	if p.mixes.Count() > 0 then list.Push({ url: server("/Items", listQuery({ ids: p.mixes.Join(",") })) })
+	texts = requestAll(list)
+	data = []
+	for each text in texts
+		data.Push(parsed(text))
+	end for
+
+	' Como "A continuación" de Apple: lo empezado y el próximo episodio, juntos
+	upNext = slim(parseItems(itemsOf(data[0])))
+	started = {}
+	for each i in upNext
+		if i.seriesId <> invalid then started[i.seriesId] = true
+	end for
+	for each i in slim(parseItems(itemsOf(data[1])))
+		if i.seriesId = invalid or not started.DoesExist(i.seriesId) then upNext.Push(i)
+	end for
+	rows = [rowOf(t("continue_watching"), "landscape", upNext)]
+	if p.mixes.Count() > 0
+		mix = rowOf(t("background_row"), "landscape", slim(parseItems(inOrder(itemsOf(data[data.Count() - 1]), p.mixes))))
+		mix.mix = true
+		rows.Push(mix)
+	end if
+	for i = 0 to views.Count() - 1
+		rows.Push(rowOf(t("latest_in", views[i].name), "poster", slim(parseItems(data[4 + i]))))
+	end for
+	rows.Push(rowOf(t("favorites"), "poster", slim(parseItems(itemsOf(data[3])))))
+	rows.Push(rowOf(t("collections"), "poster", slim(parseItems(itemsOf(data[2])))))
+	home = { upNext: upNext, rows: filled(rows), videos: videoTab(videos) }
+	json = FormatJson(home)
+	if json = ReadAsciiFile(cachePath("home")) then return {}
+	WriteAsciiFile(cachePath("home"), json)
+	return { home: home }
+end function
+
+' Títulos al azar con fondo, para el carrusel: películas y series, cada una por su lado; sin ver, salvo que no alcancen.
+function randomTitles(busy as object, unplayed as boolean) as object
+	list = []
+	for each kind in ["Movie", "Series"]
+		list.Push({ url: server("/Items", listQuery({ includeItemTypes: kind, recursive: true, sortBy: "Random", imageTypes: "Backdrop", fields: "Overview,Genres", limit: 60, isPlayed: unplayed ? false : invalid })) })
+	end for
+	result = []
+	for each text in requestAll(list)
+		free = []
+		for each it in itemsOf(parsed(text))
+			if not busy.DoesExist(it.Id) then free.Push(it)
+		end for
+		result.Push(free)
+	end for
+	return result
+end function
+
+' p: { busy, skip, reserved, shown, count, tries }. Cada pedido trae una muestra al azar: antes de dar la biblioteca por
+' agotada se prueba varias veces, y lo reservado para la próxima apertura se usa solo al final.
+function job_pick(p as object) as object
+	for n = 1 to p.tries
+		found = randomTitles(p.busy, true)
+		if found[0].Count() + found[1].Count() < 6
+			all = randomTitles(p.busy, false)
+			for k = 0 to 1
+				have = {}
+				for each it in found[k]
+					have[it.Id] = true
+				end for
+				for each it in all[k]
+					if not have.DoesExist(it.Id) then found[k].Push(it)
+				end for
+			end for
+		end if
+		skip = merged(p.busy, p.skip)
+		if n < p.tries then skip = merged(skip, p.reserved)
+		picked = pickFeatured(found, skip, p.shown, p.count)
+		if picked.Count() > 0 then return { items: slim(parseItems(picked)) }
+	end for
+	return { items: [] }
+end function
+
+' Cambia cuando se agrega o se saca algo del servidor. Es un solo pedido chico, para repetir cada tanto.
+function job_mark(_p as object) as object
+	r = getJson("/Items", merged(userQuery(), {
+		includeItemTypes: "Movie,Series,Episode,BoxSet," + VIDEO_TYPES, recursive: true, sortBy: "DateCreated", sortOrder: "Descending",
+		limit: 1, enableImages: false, enableUserData: false
+	}))
+	newest = firstOf(r.Items)
+	return { mark: `${str2(r.TotalRecordCount)} ${newest = invalid ? "" : newest.Id}` }
+end function
+
+' Biblioteca
+
+' Una parte de la biblioteca, desde p.from: todos los títulos de esos tipos o, con parent, solo los de esa biblioteca.
+' Al azar no se puede pedir por partes, porque cada pedido sale mezclado distinto: va una sola, más larga.
+function job_library(p as object) as object
+	limit = p.sort = "Random" ? 500 : PAGE_SIZE
+	' Al actualizar se pide todo lo que ya estaba a la vista
+	if p.count > limit then limit = p.count
+	data = getJson("/Items", merged(listQuery({}), {
+		parentId: p.parent, includeItemTypes: p.types, recursive: true, sortBy: p.sort, sortOrder: p.order,
+		genres: p.genre, filters: p.unplayed ? "IsUnplayed" : invalid, startIndex: p.from, limit: limit, enableTotalRecordCount: true
+	}))
+	items = slim(parseItems(itemsOf(data)))
+	total = data.TotalRecordCount ?? items.Count()
+	return { items: items, from: p.from, total: p.sort = "Random" ? items.Count() : total }
+end function
+
+function job_genres(p as object) as object
+	names = []
+	for each g in itemsOf(getJson("/Genres", merged(userQuery(), { parentId: p.parent, includeItemTypes: p.types, sortBy: "SortName" })))
+		names.Push(g.Name)
+	end for
+	return { genres: names }
+end function
+
+function job_item(p as object) as object
+	return { item: parseItem(getJson("/Items/" + p.id, userQuery()), true) }
+end function
+
+function episodesQuery() as object
+	return merged(merged(userQuery(), cardImages()), { fields: "Overview", isMissing: false })
+end function
+
+' Los especiales, al final.
+function specialsLast(episodes as object) as object
+	regular = []
+	special = []
+	for each e in episodes
+		if e.season = 0 then special.Push(e) else regular.Push(e)
+	end for
+	regular.Append(special)
+	return regular
+end function
+
+' Primero lo empezado de esa serie; si no hay nada, el próximo sin ver.
+function pickNextUp(resume as dynamic, following as dynamic) as dynamic
+	started = parseItems(itemsOf(parsed(resume)))
+	if started.Count() > 0 then return started[0]
+	return firstOf(parseItems(itemsOf(parsed(following))))
+end function
+
+function nextUpRequests(seriesId as string) as object
+	return [
+		{ url: server("/UserItems/Resume", merged(userQuery(), { parentId: seriesId, limit: 1, mediaTypes: "Video" })), optional: true }
+		{ url: server("/Shows/NextUp", merged(userQuery(), { seriesId: seriesId, limit: 1, enableResumable: true })), optional: true }
+	]
+end function
+
+function personQuery(id as string) as object
+	return listQuery({ personIds: id, recursive: true, includeItemTypes: "Movie,Series", sortBy: "PremiereDate", sortOrder: "Descending" })
+end function
+
+function childrenQuery(id as string) as object
+	return listQuery({ parentId: id, sortBy: "PremiereDate,SortName", fields: "Overview,Genres" })
+end function
+
+' Ficha completa: { item, episodes, upcoming, rows }.
+function job_detail(p as object) as object
+	id = p.id
+	kind = p.kind
+	list = [{ url: server("/Items/" + id, userQuery()) }]
+	if kind = "Series"
+		list.Push({ url: server("/Shows/" + id + "/Episodes", episodesQuery()) })
+		list.Append(nextUpRequests(id))
+	else if kind = "BoxSet"
+		list.Push({ url: server("/Items", childrenQuery(id)) })
+	else if kind = "Person"
+		list.Push({ url: server("/Items", personQuery(id)) })
+	end if
+	withSimilar = kind <> "BoxSet" and kind <> "Person"
+	if withSimilar then list.Push({ url: server("/Items/" + id + "/Similar", merged(merged(userQuery(), cardImages()), { limit: 14, fields: "Overview,Genres" })), optional: true })
+	texts = requestAll(list)
+	item = parseItem(parsed(texts[0]), true)
+	episodes = []
+	contents = []
+	upcoming = invalid
+	if kind = "Series"
+		episodes = specialsLast(slim(parseItems(itemsOf(parsed(texts[1])))))
+		upcoming = pickNextUp(texts[2], texts[3])
+		if upcoming = invalid
+			for each e in episodes
+				if upcoming = invalid and not e.played then upcoming = e
+			end for
+		end if
+		if upcoming = invalid then upcoming = firstOf(episodes)
+	else if not withSimilar
+		contents = slim(parseItems(itemsOf(parsed(texts[1]))))
+		if item.backdrop = invalid
+			for each c in contents
+				if item.backdrop = invalid then item.backdrop = c.backdrop
+			end for
+		end if
+	end if
+	similar = withSimilar ? slim(parseItems(itemsOf(parsed(texts[texts.Count() - 1])))) : []
+
+	start = startOf(episodes, upcoming, p.openAt)
+	seasons = seasonsOf(episodes)
+	many = seasons.Count() > 1
+	rows = []
+	if many
+		chips = rowOf("", "season", seasons)
+		for i = 0 to seasons.Count() - 1
+			if seasons[i].season = episodes[start].season then chips.start = i
+		end for
+		rows.Push(chips)
+	end if
+	list = rowOf(many ? "" : t("episodes"), "episode", episodes)
+	list.start = start
+	rows.Push(list)
+	rows.Push(rowOf(t(kind = "Person" ? "in_library" : "in_collection"), "poster", contents))
+	people = item.people
+	item.people = []
+	rows.Push(rowOf(t("cast"), "person", people))
+	rows.Push(rowOf(t("similar"), "poster", similar))
+	return { item: item, upcoming: upcoming, rows: filled(rows) }
+end function
+
+function job_search(p as object) as object
+	texts = requestAll([
+		{ url: server("/Items", listQuery({ searchTerm: p.text, recursive: true, includeItemTypes: "Movie,Series,BoxSet,Episode," + VIDEO_TYPES, limit: 80, fields: "Overview" })) }
+		{ url: server("/Persons", merged(userQuery(), { searchTerm: p.text, limit: 16 })) }
+	])
+	of = { Movie: [], Series: [], BoxSet: [], Episode: [], Video: [] }
+	for each it in slim(parseItems(itemsOf(parsed(texts[0]))))
+		kind = it.isVideo ? "Video" : it.type
+		if of.DoesExist(kind) then of[kind].Push(it)
+	end for
+	people = []
+	for each person in parseItems(itemsOf(parsed(texts[1])))
+		if person.primary <> invalid then people.Push(person)
+	end for
+	return { rows: filled([
+		rowOf(t("movies"), "poster", of.Movie), rowOf(t("shows"), "poster", of.Series), rowOf(p.videosName, "poster", of.Video),
+		rowOf(t("collections"), "poster", of.BoxSet), rowOf(t("episodes"), "landscape", of.Episode), rowOf(t("people"), "person", people)
+	]) }
+end function
+
+function job_played(p as object) as object
+	request(p.on ? "POST" : "DELETE", server("/UserPlayedItems/" + p.id, userQuery()))
+	return {}
+end function
+
+function job_favorite(p as object) as object
+	request(p.on ? "POST" : "DELETE", server("/UserFavoriteItems/" + p.id, userQuery()))
+	return {}
+end function
+
+' Reproducción
+
+function idsOf(items as object) as object
+	result = []
+	for each it in items
+		result.Push(it.id)
+	end for
+	return result
+end function
+
+' Capítulos para mezclar: sin especiales, salvo que no haya otra cosa.
+function shufflable(seriesId as string) as object
+	all = parseItems(itemsOf(getJson("/Shows/" + seriesId + "/Episodes", merged(userQuery(), { isMissing: false, enableImages: false }))))
+	regular = []
+	for each e in all
+		if e.season <> 0 then regular.Push(e)
+	end for
+	return regular.Count() > 0 ? regular : all
+end function
+
+' Todo lo reproducible de una colección, abriendo las series en episodios.
+function playable(setId as string) as object
+	result = []
+	for each it in parseItems(itemsOf(getJson("/Items", childrenQuery(setId))))
+		if it.type = "Series"
+			result.Append(shufflable(it.id))
+		else if it.isVideo or it.type = "Movie" or it.type = "Episode"
+			result.Push(it)
+		else
+			result.Append(parseItems(itemsOf(getJson("/Items", merged(userQuery(), { parentId: it.id, recursive: true, includeItemTypes: "Movie,Episode," + VIDEO_TYPES, sortBy: "SortName" })))))
+		end if
+	end for
+	return result
+end function
+
+' Qué reproducir: { ids, startMs }. Con shuffle, mezclado y desde el principio.
+function job_queue(p as object) as object
+	kind = p.kind
+	if kind = "Series" and p.shuffle
+		list = shufflable(p.id)
+	else if kind = "Series"
+		texts = requestAll(nextUpRequests(p.id))
+		upcoming = pickNextUp(texts[0], texts[1])
+		if upcoming = invalid then upcoming = firstOf(shufflable(p.id))
+		list = upcoming = invalid ? [] : [upcoming]
+	else if kind = "BoxSet" or kind = "Season"
+		list = playable(p.id)
+	else if kind = "CollectionFolder" or kind = "Videos"
+		' Una biblioteca de videos, o todas juntas
+		list = parseItems(itemsOf(getJson("/Items", merged(userQuery(), { parentId: p.id, recursive: true, includeItemTypes: VIDEO_TYPES, enableImages: false }))))
+	else
+		list = [{ id: p.id, positionMs: p.positionMs }]
+	end if
+	start = 0
+	if list.Count() = 1 and not p.shuffle and not p.fromStart then start = list[0].positionMs
+	order = idsOf(list)
+	return { ids: p.shuffle ? reshuffle(order) : order, startMs: start }
+end function
+
+function toTrack(o as object) as object
+	return {
+		index: o.Index, type: o.Type, language: o.Language, title: o.DisplayTitle ?? o.Language ?? t("track_n", o.Index),
+		external: o.IsExternal = true, delivery: o.DeliveryMethod ?? "", deliveryUrl: o.DeliveryUrl, forced: o.IsForced = true, main: o.IsDefault = true
+	}
+end function
+
+' Sin MediaSourceId el servidor ignora audio y subtítulo, y usa las pistas por defecto del usuario.
+function playbackInfo(p as object, profile as object, source as dynamic) as object
+	body = {
+		"UserId": m.top.session.userId
+		"DeviceProfile": profile
+		"MaxStreamingBitrate": p.mbps * 1000000
+		"StartTimeTicks": p.startMs * 10000&
+		"SubtitleStreamIndex": p.subtitle
+		"EnableDirectPlay": p.mode = DIRECT
+		"EnableDirectStream": p.mode <> TRANSCODE
+		"EnableTranscoding": true
+		"AllowVideoStreamCopy": p.mode <> TRANSCODE
+		"AllowAudioStreamCopy": p.mode <> TRANSCODE
+		"AutoOpenLiveStream": true
+	}
+	if p.audio <> invalid then body["AudioStreamIndex"] = p.audio
+	if source <> invalid then body["MediaSourceId"] = source
+	info = parsed(request("POST", server("/Items/" + p.id + "/PlaybackInfo", userQuery()), body))
+	if info = invalid then throw { message: t("no_video_file"), code: 0 }
+	return info
+end function
+
+' Lo que el servidor decidió para este video: directo, remux o transcodificado.
+function resolve(p as object, profile as object, source as dynamic) as object
+	info = playbackInfo(p, profile, source ?? p.id)
+	' El archivo principal lleva el mismo id que el título; si no fuera así, se averigua cuál es y se vuelve a pedir
+	if firstOf(info.MediaSources) = invalid
+		info = playbackInfo(p, profile, invalid)
+		file = firstOf(info.MediaSources)
+		if file <> invalid then info = playbackInfo(p, profile, file.Id)
+	end if
+	if info.ErrorCode <> invalid then throw { message: t("server_answered", info.ErrorCode), code: -1 }
+	file = firstOf(info.MediaSources)
+	if file = invalid then throw { message: t("no_video_file"), code: -1 }
+	s = { itemId: p.id, sourceId: file.Id, session: info.PlaySessionId, audio: [], subtitles: [], defaultAudio: file.DefaultAudioStreamIndex, reasons: "" }
+	if file.MediaStreams <> invalid
+		for each o in file.MediaStreams
+			track = toTrack(o)
+			if track.type = "Audio" and not track.external then s.audio.Push(track)
+			if track.type = "Subtitle" then s.subtitles.Push(track)
+		end for
+	end if
+	container = LCase(file.Container ?? "mp4")
+	if p.mode = DIRECT and file.SupportsDirectPlay = true
+		s.method = "DirectPlay"
+		s.format = Instr(1, container, "mkv") > 0 or Instr(1, container, "webm") > 0 ? "mkv" : "mp4"
+		s.url = server(`/Videos/${p.id}/stream.${container.Split(",")[0]}`, { static: "true", mediaSourceId: file.Id, tag: file.ETag })
+	else if (file.TranscodingUrl ?? "") <> ""
+		s.method = file.SupportsDirectStream = true ? "DirectStream" : "Transcode"
+		s.format = "hls"
+		s.url = absolute(file.TranscodingUrl)
+		found = CreateObject("roRegex", "[?&]TranscodeReasons=([^&]*)", "i").Match(s.url)
+		if found.Count() > 1 then s.reasons = found[1]
+	else
+		throw { message: t("unsupported"), code: -1 }
+	end if
+	s.direct = s.method = "DirectPlay"
+	return s
+end function
+
+' p: { id, startMs, audio, subtitle, mode, mbps, source, fresh, audioLanguage, subtitleLanguage }.
+function job_playback(p as object) as object
+	profile = buildProfile(deviceCaps())
+	result = { audio: p.audio, subtitle: p.subtitle, mode: p.mode }
+	if p.fresh then result.item = job_item({ id: p.id }).item
+	s = resolve(p, profile, p.source)
+	' Lo elegido a mano en el episodio anterior; si no, el audio del archivo y los subtítulos de Ajustes
+	if p.fresh
+		audio = inLanguage(s.audio, p.audioLanguage)
+		if audio <> invalid then result.audio = audio.index
+		subtitle = inLanguage(s.subtitles, p.subtitleLanguage)
+		if subtitle <> invalid then result.subtitle = subtitle.index
+		burned = subtitle <> invalid and subtitle.delivery <> "External"
+		otherAudio = audio <> invalid and not s.direct and audio.index <> s.defaultAudio
+		if burned or otherAudio then s = resolve(merged(p, { audio: result.audio, subtitle: result.subtitle }), profile, s.sourceId)
+	end if
+	result.stream = s
+	return result
+end function
+
+' Intros y créditos, y qué sigue: { segments, following }.
+function job_extras(p as object) as object
+	list = [{ url: server("/MediaSegments/" + p.id), optional: true }]
+	if p.following <> invalid
+		list.Push({ url: server("/Items/" + p.following, userQuery()), optional: true })
+	else if p.seriesId <> invalid
+		list.Push({ url: server("/Shows/" + p.seriesId + "/Episodes", merged(userQuery(), { startItemId: p.id, limit: 2, isMissing: false })), optional: true })
+	end if
+	texts = requestAll(list)
+	segments = []
+	for each s in itemsOf(parsed(texts[0]))
+		one = { type: s.Type, startMs: ticksToMs(s.StartTicks), endMs: ticksToMs(s.EndTicks) }
+		if one.endMs - one.startMs >= 3000 then segments.Push(one)
+	end for
+	following = invalid
+	if texts.Count() > 1 and texts[1] <> invalid
+		data = parsed(texts[1])
+		if p.following <> invalid
+			following = parseItem(data)
+		else
+			for each it in parseItems(itemsOf(data))
+				if following = invalid and it.id <> p.id then following = it
+			end for
+		end if
+	end if
+	return { segments: segments, following: following }
+end function
+
+function job_subtitle(p as object) as object
+	return { cues: parseSubtitles(request("GET", absolute(p.url), invalid, 120000)) }
+end function
+
+' Las miniaturas piden credenciales, y un Poster no las manda: se bajan a un archivo.
+function job_tile(p as object) as object
+	port = CreateObject("roMessagePort")
+	transfer = newTransfer(server(`/Videos/${p.id}/Trickplay/${p.width}/${p.tile}.jpg`), port)
+	transfer.AddHeader("Authorization", authHeader(m.top.session, true))
+	file = `tmp:/tile-${p.id}-${p.tile}.jpg`
+	if transfer.AsyncGetToFile(file)
+		msg = Wait(20000, port)
+		if msg <> invalid and msg.GetResponseCode() = 200 then return { file: file, tile: p.tile }
+	end if
+	throw { message: t("no_connection"), code: 0 }
+end function
+
+function job_clean(p as object) as object
+	for each file in p.files
+		DeleteFile(file)
+	end for
+	return {}
+end function

@@ -1,0 +1,19 @@
+{
+	"name": "siesta-roku",
+	"version": "0.8.0",
+	"private": true,
+	"license": "GPL-3.0-or-later",
+	"type": "module",
+	"scripts": {
+		"images": "node tools/imagenes.mjs",
+		"package": "bsc --project bsconfig.json",
+		"test": "npm run package && node --test --test-concurrency=1 --test-timeout=120000 \"tests/*.test.mjs\"",
+		"screenshots": "npm run package && node tools/capturas.mjs"
+	},
+	"devDependencies": {
+		"brighterscript": "^0.73.10",
+		"brs-node": "^2.7.3",
+		"brs-scenegraph": "^0.7.3",
+		"canvas": "^4.0.0-rc5"
+	}
+}

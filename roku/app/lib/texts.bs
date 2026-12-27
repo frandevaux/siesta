@@ -1,0 +1,34 @@
+import "pkg:/lib/texts/en.bs"
+import "pkg:/lib/texts/es.bs"
+
+' Texto en el idioma de la tele (inglés si no está traducido), con {0} y {1} reemplazados.
+function t(key as string, a = invalid as dynamic, b = invalid as dynamic) as string
+	g = GetGlobalAA()
+	if g.siestaTexts = invalid
+		g.siestaTexts = inSpanish() ? texts_es() : texts_en()
+	end if
+	text = g.siestaTexts[key]
+	if text = invalid then return key
+	if a <> invalid then text = text.Replace("{0}", str2(a))
+	if b <> invalid then text = text.Replace("{1}", str2(b))
+	return text
+end function
+
+function inSpanish() as boolean
+	return LCase(CreateObject("roDeviceInfo").GetCurrentLocale().Left(2)) = "es"
+end function
+
+' Str() deja un espacio delante de los números positivos.
+function str2(value as dynamic) as string
+	if value = invalid then return ""
+	if GetInterface(value, "ifString") <> invalid then return value
+	return value.ToStr()
+end function
+
+' Un número con un decimal, con coma en español.
+function decimal(value as dynamic) as string
+	tenths = CInt(value * 10)
+	sign = tenths < 0 ? "-" : ""
+	tenths = Abs(tenths)
+	return `${sign}${str2(tenths \ 10)}${inSpanish() ? "," : "."}${str2(tenths mod 10)}`
+end function

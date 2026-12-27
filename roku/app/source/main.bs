@@ -1,0 +1,33 @@
+' El registro se lee y se escribe solo acá: Roku no garantiza que se pueda desde el hilo que dibuja. Guarda la sesión y
+' las preferencias (nunca la contraseña); entran de sobra en sus 32 KB.
+sub Main()
+	screen = CreateObject("roSGScreen")
+	port = CreateObject("roMessagePort")
+	screen.SetMessagePort(port)
+	scene = screen.CreateScene("Siesta")
+	screen.Show()
+
+	store = CreateObject("roRegistrySection", "siesta")
+	saved = {}
+	for each key in store.GetKeyList()
+		entry = ParseJson(store.Read(key))
+		if entry <> invalid then saved[key] = entry.v
+	end for
+	scene.observeField("save", port)
+	scene.observeField("leave", port)
+	scene.start = saved
+
+	while true
+		msg = Wait(0, port)
+		if Type(msg) = "roSGScreenEvent" and msg.isScreenClosed() then return
+		if Type(msg) = "roSGNodeEvent"
+			if msg.getField() = "leave" then return
+			' { clave: valor }; invalid la borra. Va envuelto porque no está documentado que ParseJson acepte un texto suelto
+			changes = msg.getData()
+			for each key in changes
+				if changes[key] = invalid then store.Delete(key) else store.Write(key, FormatJson({ v: changes[key] }))
+			end for
+			if not store.Flush() then print "No se pudo guardar en el registro"
+		end if
+	end while
+end sub

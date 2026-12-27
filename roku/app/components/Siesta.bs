@@ -1,0 +1,58 @@
+import "pkg:/ui/kit.bs"
+import "pkg:/ui/host.bs"
+
+sub init()
+	m.top.backgroundUri = ""
+	m.top.backgroundColor = "0x000000FF"
+	m.top.backExitsScene = false
+	agent = CreateObject("roHttpAgent")
+	agent.SetCertificatesFile("common:/certs/ca-bundle.crt")
+	agent.InitClientCertificates()
+	m.top.setHttpAgent(agent)
+	kitInit()
+	m.repeater = m.top.createChild("Timer")
+	m.repeater.observeField("fire", "onRepeat")
+	m.held = ""
+	m.times = 0
+end sub
+
+sub onStart()
+	m.host = new Stage(m.top.start ?? {})
+	m.host.begin()
+	m.top.setFocus(true)
+end sub
+
+' Todas las teclas llegan a la escena, que las reparte: ningún otro nodo tiene el foco, salvo el teclado de Roku.
+function onKeyEvent(key as string, press as boolean) as boolean
+	if m.host = invalid then return true
+	if press
+		m.held = key
+		m.times = 0
+		m.host.touched.Mark()
+		m.host.key(key, 0)
+		' Roku avisa solo al apretar y al soltar: la repetición la hace la app
+		m.repeater.control = "stop"
+		m.repeater.repeat = false
+		m.repeater.duration = key = "OK" ? 0.6 : 0.42
+		m.repeater.control = "start"
+	else
+		m.repeater.control = "stop"
+		if m.held = "OK" and key = "OK" then m.host.released()
+		m.held = ""
+	end if
+	return true
+end function
+
+sub onRepeat()
+	if m.held = "" then return
+	m.host.touched.Mark()
+	if m.held = "OK"
+		m.host.hold()
+		return
+	end if
+	if m.held = "back" or m.held = "play" or m.held = "options" or m.held = "replay" then return
+	m.times++
+	m.host.key(m.held, m.times)
+	m.repeater.duration = 0.11
+	m.repeater.control = "start"
+end sub

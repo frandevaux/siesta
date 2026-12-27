@@ -1,0 +1,376 @@
+import "pkg:/lib/texts.bs"
+
+' Videos que no son películas ni episodios.
+const VIDEO_TYPES = "Video,MusicVideo"
+
+' Pestaña para las bibliotecas de videos ({ id, name }): una lleva su propio nombre; si hay varias, van juntas.
+function videoTab(libraries as dynamic) as dynamic
+	if libraries = invalid or libraries.Count() = 0 then return invalid
+	if libraries.Count() = 1 then return { types: VIDEO_TYPES, parent: libraries[0].id, name: libraries[0].name }
+	return { types: VIDEO_TYPES, name: t("videos") }
+end function
+
+' "Artista - Evento" en dos renglones; sin guion, todo en el primero.
+function twoLines(name as string) as object
+	at = Instr(1, name, " - ")
+	if at <= 1 then return [name, ""]
+	return [name.Left(at - 1).Trim(), name.Mid(at + 2).Trim()]
+end function
+
+' Referencia a una imagen en un solo texto, que se copia barato entre hilos: id/tipo/etiqueta.
+function imageRef(itemId as dynamic, kind as string, tag as dynamic) as dynamic
+	if itemId = invalid or itemId = "" or tag = invalid or tag = "" then return invalid
+	return `${itemId}/${kind}/${tag}`
+end function
+
+function ticksToMs(ticks as dynamic) as integer
+	if ticks = invalid then return 0
+	return Int(ticks / 10000)
+end function
+
+function firstOf(list as dynamic) as dynamic
+	if list = invalid or GetInterface(list, "ifArray") = invalid or list.Count() = 0 then return invalid
+	return list[0]
+end function
+
+function joined(parts as object, separator = " · " as string) as string
+	list = []
+	for each p in parts
+		if p <> invalid and p <> "" then list.Push(p)
+	end for
+	return list.Join(separator)
+end function
+
+function round(value as dynamic) as integer
+	return Int(value + 0.5)
+end function
+
+' Un título del servidor, con lo que usa la app. full agrega reparto, capítulos y miniaturas.
+function parseItem(o as object, full = false as boolean) as object
+	id = o.Id
+	tags = o.ImageTags ?? {}
+	user = o.UserData ?? {}
+	it = {
+		id: id
+		type: o.Type ?? ""
+		name: o.Name ?? ""
+		seriesId: o.SeriesId
+		seriesName: o.SeriesName
+		season: o.ParentIndexNumber
+		episode: o.IndexNumber
+		year: o.ProductionYear
+		runtimeMs: ticksToMs(o.RunTimeTicks)
+		overview: o.Overview
+		genres: o.Genres ?? []
+		rating: o.OfficialRating
+		score: o.CommunityRating
+		critics: o.CriticRating = invalid ? invalid : round(o.CriticRating)
+		role: o.Role
+		primary: imageRef(id, "Primary", tags.Primary ?? o.PrimaryImageTag)
+		thumb: imageRef(id, "Thumb", tags.Thumb) ?? imageRef(o.ParentThumbItemId, "Thumb", o.ParentThumbImageTag)
+		backdrop: imageRef(id, "Backdrop", firstOf(o.BackdropImageTags)) ?? imageRef(o.ParentBackdropItemId, "Backdrop", firstOf(o.ParentBackdropImageTags))
+		logo: imageRef(id, "Logo", tags.Logo) ?? imageRef(o.ParentLogoItemId, "Logo", o.ParentLogoImageTag)
+		positionMs: ticksToMs(user.PlaybackPositionTicks)
+		played: user.Played = true
+		favorite: user.IsFavorite = true
+	}
+	it.isEpisode = it.type = "Episode"
+	' Recitales, videos caseros y musicales: su imagen no suele traer el nombre, como sí el póster de una película
+	it.isVideo = it.type = "Video" or it.type = "MusicVideo"
+	it.episodeCode = it.season <> invalid and it.episode <> invalid ? t("episode_code", it.season, it.episode) : invalid
+	seriesPoster = imageRef(it.seriesId, "Primary", o.SeriesPrimaryImageTag)
+	it.poster = it.isEpisode ? (seriesPoster ?? it.primary) : (it.primary ?? seriesPoster)
+	' Nombre para una tarjeta suelta: "Temporada 4" sola no dice de qué serie es
+	it.label = it.name
+	if it.type = "Season" and it.seriesName <> invalid
+		code = invalid
+		if it.episode <> invalid and it.episode > 0 then code = t("season_code", it.episode)
+		it.label = joined([code, it.seriesName])
+	end if
+	' Imagen apaisada para tarjetas: el fotograma del episodio o el arte del título
+	it.landscape = it.isEpisode ? (it.primary ?? it.thumb ?? it.backdrop) : (it.thumb ?? it.backdrop ?? it.primary)
+	if not full then return it
+
+	source = firstOf(o.MediaSources)
+	it.badges = badges(source = invalid ? invalid : source.MediaStreams)
+	it.trickplay = parseTrickplay(o.Trickplay)
+	it.chapters = []
+	if o.Chapters <> invalid
+		for i = 0 to o.Chapters.Count() - 1
+			c = o.Chapters[i]
+			it.chapters.Push({ name: (c.Name ?? "") <> "" ? c.Name : t("chapter_n", i + 1), startMs: ticksToMs(c.StartPositionTicks) })
+		end for
+	end if
+	it.people = []
+	seen = {}
+	if o.People <> invalid
+		for each p in o.People
+			if it.people.Count() < 16 and not seen.DoesExist(p.Id)
+				seen[p.Id] = true
+				' El tipo que trae es su papel en la película: Actor, Director
+				person = parseItem(p)
+				person.type = "Person"
+				it.people.Push(person)
+			end if
+		end for
+	end if
+	return it
+end function
+
+function parseItems(list as dynamic) as object
+	result = []
+	if list <> invalid
+		for each o in list
+			result.Push(parseItem(o))
+		end for
+	end if
+	return result
+end function
+
+function progress(it as object) as float
+	if it.runtimeMs = invalid or it.runtimeMs <= 0 or it.positionMs <= 0 then return 0
+	p = it.positionMs / it.runtimeMs
+	return p > 1 ? 1 : p
+end function
+
+function badges(streams as dynamic) as object
+	result = []
+	if streams = invalid then return result
+	video = invalid
+	audio = invalid
+	captions = false
+	for each s in streams
+		if s.Type = "Video" and video = invalid then video = s
+		if s.Type = "Audio" and audio = invalid then audio = s
+		if s.Type = "Subtitle" then captions = true
+	end for
+	if video = invalid then return result
+	width = video.Width ?? 0
+	if width >= 3000 then result.Push("4K") else if width >= 1200 then result.Push("HD")
+	range = video.VideoRangeType ?? ""
+	if range.StartsWith("DOVI") then
+		result.Push("Dolby Vision")
+	else if range.StartsWith("HDR10") then
+		result.Push("HDR")
+	else if range = "HLG" then
+		result.Push("HLG")
+	end if
+	channels = audio = invalid ? 0 : (audio.Channels ?? 0)
+	if channels = 8 then result.Push("7.1") else if channels = 6 then result.Push("5.1")
+	if captions then result.Push("CC")
+	return result
+end function
+
+' La hoja de miniaturas más chica, o invalid.
+function parseTrickplay(sources as dynamic) as dynamic
+	best = invalid
+	if sources = invalid then return invalid
+	for each id in sources
+		for each w in sources[id]
+			s = sources[id][w]
+			if best = invalid or s.Width < best.Width then best = s
+		end for
+		exit for
+	end for
+	if best = invalid or (best.Width ?? 0) <= 0 or (best.Height ?? 0) <= 0 or (best.TileWidth ?? 0) <= 0 or (best.TileHeight ?? 0) <= 0 or (best.Interval ?? 0) <= 0 then return invalid
+	return { width: best.Width, height: best.Height, cols: best.TileWidth, rows: best.TileHeight, intervalMs: best.Interval }
+end function
+
+function runtime(ms as dynamic) as string
+	total = Int(ms / 60000)
+	if total < 1 then total = 1
+	h = total \ 60
+	if h = 0 then return t("minutes", total)
+	if total mod 60 = 0 then return t("hours", h)
+	return t("hours_minutes", h, total mod 60)
+end function
+
+function pad2(n as integer) as string
+	return n < 10 ? "0" + n.ToStr() : n.ToStr()
+end function
+
+function timeText(ms as dynamic) as string
+	s = Int(ms / 1000)
+	if s < 0 then s = 0
+	minutes = s \ 60
+	if s >= 3600 then return `${s \ 3600}:${pad2(minutes mod 60)}:${pad2(s mod 60)}`
+	return `${minutes}:${pad2(s mod 60)}`
+end function
+
+function indexOf(list as object, value as dynamic) as integer
+	for i = 0 to list.Count() - 1
+		if list[i] = value then return i
+	end for
+	return -1
+end function
+
+' Posición del título con ese id, o -1.
+function indexOfId(list as object, id as dynamic) as integer
+	if id = invalid then return -1
+	for i = 0 to list.Count() - 1
+		if list[i].id = id then return i
+	end for
+	return -1
+end function
+
+' Mezcla sin repetir hasta agotar la lista, y sin arrancar la vuelta nueva con lo último que sonó.
+function reshuffle(items as object, last = invalid as dynamic) as object
+	mixed = []
+	mixed.Append(items)
+	for i = mixed.Count() - 1 to 1 step -1
+		j = Rnd(i + 1) - 1
+		swap = mixed[i]
+		mixed[i] = mixed[j]
+		mixed[j] = swap
+	end for
+	if last <> invalid and mixed.Count() > 1 and mixed[0] = last then mixed.Push(mixed.Shift())
+	return mixed
+end function
+
+' Pone id primero, sin repetirlo.
+function recent(ids as object, id as string, limit = 12 as integer) as object
+	result = [id]
+	for each i in ids
+		if i <> id and result.Count() < limit then result.Push(i)
+	end for
+	return result
+end function
+
+' Uno de cada lista por vez; cuando una se acaba, sigue la otra.
+function alternate(a as object, b as object) as object
+	result = []
+	count = a.Count() > b.Count() ? a.Count() : b.Count()
+	for i = 0 to count - 1
+		if i < a.Count() then result.Push(a[i])
+		if i < b.Count() then result.Push(b[i])
+	end for
+	return result
+end function
+
+' Primero lo que nunca se mostró; después, lo que hace más que no aparece. Títulos del servidor, con Id.
+function leastSeenFirst(list as object, shown as object) as object
+	age = {}
+	for i = 0 to shown.Count() - 1
+		age[shown[i]] = i
+	end for
+	fresh = []
+	seen = []
+	for each it in list
+		if age.DoesExist(it.Id) then seen.Push({ age: age[it.Id], item: it }) else fresh.Push(it)
+	end for
+	seen.SortBy("age", "r")
+	for each s in seen
+		fresh.Push(s.item)
+	end for
+	return fresh
+end function
+
+' Elige destacados, una película y una serie por vez. De cada tipo, primero lo que hace más que no aparece; cada uno
+' rota por su lado: suele haber muchas menos series. Lo que está en skip (ids como claves) no entra nunca.
+function pickFeatured(byType as object, skip as object, shown as object, count as integer) as object
+	lists = []
+	for each list in byType
+		free = []
+		for each it in list
+			if not skip.DoesExist(it.Id) then free.Push(it)
+		end for
+		lists.Push(leastSeenFirst(free, shown))
+	end for
+	mixed = alternate(lists[0], lists[1])
+	while mixed.Count() > count
+		mixed.Pop()
+	end while
+	return mixed
+end function
+
+' Suma una tanda a los últimos mostrados, del más reciente al más viejo. El segundo queda como el más viejo de la
+' tanda: si la biblioteca es chica y se repiten, cada apertura la encabeza el siguiente.
+function markShown(ids as object, shown as object, limit as integer) as object
+	if ids.Count() = 0 then return shown
+	result = [ids[0]]
+	for i = ids.Count() - 1 to 1 step -1
+		result.Push(ids[i])
+	end for
+	present = {}
+	for each id in ids
+		present[id] = true
+	end for
+	for each id in shown
+		if not present.DoesExist(id) then result.Push(id)
+	end for
+	while result.Count() > limit
+		result.Pop()
+	end while
+	return result
+end function
+
+' Ids de lo que ya está en "Seguir viendo", contando la serie de cada episodio, como claves.
+function busyIds(upNext as object) as object
+	busy = {}
+	for each i in upNext
+		busy[i.id] = true
+		if i.seriesId <> invalid then busy[i.seriesId] = true
+	end for
+	return busy
+end function
+
+' Desde qué episodio mostrar la fila: el próximo o, si se pidió una temporada, el primero sin ver de ella.
+function startOf(episodes as object, upcoming as dynamic, season as dynamic) as integer
+	if season <> invalid
+		first = -1
+		unseen = -1
+		for i = 0 to episodes.Count() - 1
+			if episodes[i].season = season
+				if upcoming <> invalid and episodes[i].id = upcoming.id then return i
+				if first < 0 then first = i
+				if unseen < 0 and not episodes[i].played then unseen = i
+			end if
+		end for
+		if unseen >= 0 then return unseen
+		if first >= 0 then return first
+	end if
+	at = upcoming = invalid ? -1 : indexOfId(episodes, upcoming.id)
+	return at < 0 ? 0 : at
+end function
+
+' Una por temporada, en el orden de los episodios.
+function seasonsOf(episodes as object) as object
+	result = []
+	seen = {}
+	for each e in episodes
+		key = "s" + str2(e.season)
+		if not seen.DoesExist(key)
+			seen[key] = true
+			result.Push({ id: key, season: e.season, name: e.season = 0 ? t("specials") : t("season_n", e.season ?? "?") })
+		end if
+	end for
+	return result
+end function
+
+' El servidor no garantiza el orden cuando se piden ids sueltos.
+function inOrder(list as object, ids as object) as object
+	result = []
+	for each id in ids
+		for each it in list
+			if it.Id = id then result.Push(it)
+		end for
+	end for
+	return result
+end function
+
+' Corrección de subtítulos para mostrar: "+0,5 s".
+function shiftLabel(ms as integer) as string
+	if ms = 0 then return t("sync_none")
+	return (ms > 0 ? "+" : "−") + t("seconds", decimal(Abs(ms) / 1000))
+end function
+
+' Lo que se ve en una tarjeta: si no cambió, no hace falta redibujarla.
+function sameItems(a as object, b as object) as boolean
+	if a.Count() <> b.Count() then return false
+	for i = 0 to a.Count() - 1
+		x = a[i]
+		y = b[i]
+		if x.id <> y.id or x.name <> y.name or (x.positionMs ?? 0) <> (y.positionMs ?? 0) or (x.played ?? false) <> (y.played ?? false) or (x.primary ?? "") <> (y.primary ?? "") then return false
+	end for
+	return true
+end function

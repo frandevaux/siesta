@@ -1,0 +1,104 @@
+const LATIN = "es-419"
+const CASTILIAN = "es-ES"
+
+' El servidor informa el idioma con dos o tres letras según el archivo.
+function shortLanguage(code as dynamic) as string
+	if code = invalid then return ""
+	l = LCase(code).Replace("_", "-").Split("-")[0]
+	known = {
+		spa: "es", esp: "es", eng: "en", por: "pt", fre: "fr", fra: "fr", ita: "it", ger: "de", deu: "de", jpn: "ja", kor: "ko"
+	}
+	return known[l] ?? l
+end function
+
+function sameLanguage(a as dynamic, b as dynamic) as boolean
+	return a <> invalid and a <> "" and shortLanguage(a) = shortLanguage(b)
+end function
+
+' Sin tildes ni eñes y en minúsculas, para comparar títulos.
+function bare(text as dynamic) as string
+	if text = invalid then return ""
+	plain = LCase(text)
+	pairs = ["á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ñ", "n", "Á", "a", "É", "e", "Í", "i", "Ó", "o", "Ú", "u", "Ñ", "n"]
+	for i = 0 to pairs.Count() - 1 step 2
+		plain = plain.Replace(pairs[i], pairs[i + 1])
+	end for
+	return plain
+end function
+
+function hasWord(text as string, words as string) as boolean
+	return CreateObject("roRegex", "\b(" + words + ")\b", "").IsMatch(text)
+end function
+
+function namedLatin(name as string) as boolean
+	return hasWord(name, "latin[oa]?|latam|lat|latinoamerica\w*|hispanoamerica\w*|mexic\w*|argentin\w*|419")
+end function
+
+' Idioma de una pista, separando el español latino del de España. Casi todos los archivos marcan los dos como "spa" y
+' la diferencia está solo en el título. Las reglas son las mismas que en las versiones de Google TV y LG.
+function spokenLanguage(code as dynamic, title as dynamic) as dynamic
+	name = bare(title)
+	if not sameLanguage(code, "es")
+		unknown = code = invalid or code = "" or LCase(code) = "und" or LCase(code) = "lat"
+		return unknown and namedLatin(name) ? LATIN : code
+	end if
+	parts = code.Replace("_", "-").Split("-")
+	if parts.Count() > 1 then return UCase(parts[1]) = "ES" ? CASTILIAN : LATIN
+	if namedLatin(name) or hasWord(title ?? "", "LA") then return LATIN
+	return hasWord(name, "castellano|castilian|espana|spain|europe\w*|iberic\w*") ? CASTILIAN : "es"
+end function
+
+' La mejor pista ({ language, title, forced }) en el idioma pedido, o invalid si no hay. Las completas van antes que las
+' forzadas y las comentadas; si se pidió español de una región y no está, sirve cualquier otro español.
+function inLanguage(tracks as object, wanted as dynamic) as dynamic
+	if wanted = invalid or wanted = "" then return invalid
+	regional = wanted = LATIN or wanted = CASTILIAN
+	best = invalid
+	bestScore = 100
+	for each track in tracks
+		spoken = spokenLanguage(track.language, track.title)
+		if sameLanguage(spoken, wanted)
+			name = bare(track.title)
+			score = 0
+			if track.forced or hasWord(name, "forzad\w*|forced|comentari\w*|commentary|audiodescri\w*|descripti\w*|descripcion") then score = 10
+			if regional and spoken <> wanted then score += spoken = "es" ? 1 : 2
+			if score < bestScore
+				best = track
+				bestScore = score
+			end if
+		end if
+	end for
+	return best
+end function
+
+' Identificador de Roku para una pista de audio del archivo, o invalid si no se la puede reconocer. Roku no documenta el
+' orden en que enumera las pistas de un MKV: se acepta el del archivo solo si coinciden la cantidad y los idiomas y, si
+' no, el idioma cuando hay una sola pista de cada lado.
+function audioTrackId(audio as object, wanted as integer, tracks as object) as dynamic
+	at = -1
+	for i = 0 to audio.Count() - 1
+		if audio[i].index = wanted then at = i
+	end for
+	if at < 0 or tracks.Count() = 0 then return invalid
+	fits = tracks.Count() = audio.Count()
+	if fits
+		for i = 0 to audio.Count() - 1
+			code = tracks[i].Language ?? ""
+			if code <> "" and code <> "und" and (audio[i].language ?? "") <> "" and not sameLanguage(audio[i].language, code) then fits = false
+		end for
+	end if
+	if fits then return tracks[at].Track
+	mine = 0
+	for each a in audio
+		if sameLanguage(a.language, audio[at].language) then mine++
+	end for
+	found = invalid
+	theirs = 0
+	for each track in tracks
+		if sameLanguage(track.Language, audio[at].language)
+			theirs++
+			found = track.Track
+		end if
+	end for
+	return mine = 1 and theirs = 1 ? found : invalid
+end function

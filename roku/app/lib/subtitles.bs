@@ -1,0 +1,136 @@
+import "pkg:/lib/languages.bs"
+
+' Saca las etiquetas y resuelve las entidades más comunes: las etiquetas de Roku no mezclan estilos.
+function plainText(text as string) as string
+	if Instr(1, text, "<") > 0 then text = CreateObject("roRegex", "<[^>]*>", "").ReplaceAll(text, "")
+	if Instr(1, text, "&") > 0
+		text = text.Replace("&lt;", "<").Replace("&gt;", ">").Replace("&nbsp;", " ").Replace("&lrm;", "").Replace("&rlm;", "").Replace("&amp;", "&")
+	end if
+	return text.Trim()
+end function
+
+' "1:02:03.5" o "02:03,500" en milisegundos.
+function cueTime(text as string) as integer
+	total = 0.0#
+	for each part in text.Trim().Replace(",", ".").Split(":")
+		total = total * 60 + Val(part)
+	end for
+	return Int(total * 1000 + 0.5)
+end function
+
+function linesOf(text as string) as object
+	return text.Replace(Chr(65279), "").Replace(Chr(13) + Chr(10), Chr(10)).Replace(Chr(13), Chr(10)).Split(Chr(10))
+end function
+
+' Los avisos llegan como { start, finish, text, top }, ordenados.
+function parseSubtitles(text as string) as object
+	cues = Instr(1, LCase(text.Left(400)), "[script info]") > 0 ? parseAss(text) : parseVtt(text)
+	cues.SortBy("start")
+	return cues
+end function
+
+function parseVtt(text as string) as object
+	cues = []
+	cue = invalid
+	for each line in linesOf(text)
+		if Instr(1, line, "-->") > 0
+			at = Instr(1, line, "-->")
+			settings = line.Mid(at + 2).Trim().Replace(Chr(9), " ").Split(" ")
+			cue = { start: cueTime(line.Left(at - 1)), finish: cueTime(settings[0]), text: "", top: false }
+			for each s in settings
+				if s.StartsWith("line:")
+					where = Val(s.Mid(5))
+					cue.top = where >= 0 and where < 40
+				end if
+			end for
+		else if cue <> invalid
+			if line.Trim() = ""
+				pushCue(cues, cue)
+				cue = invalid
+			else
+				cue.text += (cue.text = "" ? "" : Chr(10)) + line
+			end if
+		end if
+	end for
+	if cue <> invalid then pushCue(cues, cue)
+	return cues
+end function
+
+sub pushCue(cues as object, cue as object)
+	cue.text = plainText(cue.text)
+	if cue.text <> "" then cues.Push(cue)
+end sub
+
+' Texto de un ASS sin sus efectos: Roku no trae con qué dibujarlos y recodificar sería peor.
+function parseAss(text as string) as object
+	cues = []
+	fields = invalid
+	events = false
+	braces = CreateObject("roRegex", "\{[^}]*\}", "")
+	drawing = CreateObject("roRegex", "\\p[1-9]", "")
+	align = CreateObject("roRegex", "\\an(\d)", "")
+	for each raw in linesOf(text)
+		line = raw.Trim()
+		if line.Left(1) = "["
+			events = LCase(line).StartsWith("[events]")
+		else if events and LCase(line.Left(7)) = "format:"
+			fields = []
+			for each f in line.Mid(7).Split(",")
+				fields.Push(LCase(f.Trim()))
+			end for
+		else if events and fields <> invalid and LCase(line.Left(9)) = "dialogue:"
+			parts = line.Mid(9).Split(",")
+			' El texto va último y puede tener comas
+			body = ""
+			for i = fields.Count() - 1 to parts.Count() - 1
+				body += (i = fields.Count() - 1 ? "" : ",") + parts[i]
+			end for
+			top = false
+			drawn = false
+			if Instr(1, body, "{") > 0
+				drawn = drawing.IsMatch(body)
+				found = align.Match(body)
+				top = found.Count() > 1 and found[1].ToInt() >= 7
+				body = braces.ReplaceAll(body, "")
+			end if
+			if not drawn
+				pushCue(cues, {
+					start: cueTime(parts[indexOfText(fields, "start")])
+					finish: cueTime(parts[indexOfText(fields, "end")])
+					text: body.Replace("\N", Chr(10)).Replace("\n", " ").Replace("\h", " ")
+					top: top
+				})
+			end if
+		end if
+	end for
+	return cues
+end function
+
+function indexOfText(list as object, value as string) as integer
+	for i = 0 to list.Count() - 1
+		if list[i] = value then return i
+	end for
+	return 0
+end function
+
+' Lo que va en pantalla en ese momento, separado en abajo y arriba.
+function cuesAt(cues as object, ms as dynamic) as object
+	' Búsqueda binaria del último que ya empezó; hacia atrás alcanza con los que pueden seguir a la vista
+	low = 0
+	high = cues.Count() - 1
+	while low <= high
+		middle = (low + high) \ 2
+		if cues[middle].start <= ms then low = middle + 1 else high = middle - 1
+	end while
+	bottom = []
+	top = []
+	first = high - 20
+	if first < 0 then first = 0
+	for i = first to high
+		c = cues[i]
+		if ms < c.finish
+			if c.top then top.Push(c.text) else bottom.Push(c.text)
+		end if
+	end for
+	return { bottom: bottom.Join(Chr(10)), top: top.Join(Chr(10)) }
+end function

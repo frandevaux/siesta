@@ -1,0 +1,31 @@
+import "pkg:/lib/api.bs"
+
+sub init()
+	m.port = CreateObject("roMessagePort")
+	m.top.observeField("event", m.port)
+	m.top.functionName = "work"
+end sub
+
+sub work()
+	while true
+		msg = Wait(0, m.port)
+		if Type(msg) = "roSGNodeEvent" then send(msg.getData())
+	end while
+end sub
+
+' e: { kind, body, playSession }. "Playing", "Progress" y "Stopped" informan; "Ping" avisa sin tocar el avance y
+' "Release" libera la conversión del servidor cuando no hay un final para informar.
+sub send(e as object)
+	try
+		if e.kind = "Ping"
+			request("POST", server("/Sessions/Playing/Ping", { playSessionId: e.playSession }), invalid, 10000)
+		else if e.kind = "Release"
+			request("DELETE", server("/Videos/ActiveEncodings", { deviceId: m.top.session.deviceId, playSessionId: e.playSession }), invalid, 10000)
+		else
+			request("POST", server("/Sessions/Playing" + (e.kind = "Playing" ? "" : "/" + e.kind)), e.body, 10000)
+		end if
+	catch problem
+		print "No se pudo avisar ("; e.kind; "): "; problem.message
+	end try
+	if e.kind = "Stopped" then m.top.stopped = e.body.ItemId
+end sub

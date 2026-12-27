@@ -1,0 +1,115 @@
+import "pkg:/lib/texts.bs"
+
+' Pedidos al servidor. Solo desde una Task: roUrlTransfer no existe en el hilo que dibuja.
+
+' La identificación de la app; las credenciales van solo a direcciones del servidor configurado.
+function authHeader(session as object, withToken as boolean) as string
+	header = `MediaBrowser Client="Siesta", Device="${session.deviceName}", DeviceId="${session.deviceId}", Version="${session.version}"`
+	if withToken and (session.token ?? "") <> "" then header += `, Token="${session.token}"`
+	return header
+end function
+
+function newTransfer(url as string, port as object) as object
+	transfer = CreateObject("roUrlTransfer")
+	transfer.SetMessagePort(port)
+	transfer.SetUrl(url)
+	transfer.EnableEncodings(true)
+	transfer.RetainBodyOnError(true)
+	if LCase(url.Left(8)) = "https://"
+		transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+		transfer.InitClientCertificates()
+	end if
+	return transfer
+end function
+
+' q: { clave: valor }; lo que es invalid no se manda.
+function query(q as object) as string
+	encoder = CreateObject("roUrlTransfer")
+	parts = []
+	for each key in q
+		value = q[key]
+		if value <> invalid then parts.Push(key + "=" + encoder.Escape(str2(value)))
+	end for
+	return parts.Count() = 0 ? "" : "?" + parts.Join("&")
+end function
+
+function server(path as string, q = {} as object) as string
+	return m.top.session.server + path + query(q)
+end function
+
+' Las direcciones que arma el servidor (transcodificado, subtítulos) vienen relativas.
+function absolute(path as string) as string
+	return LCase(path.Left(4)) = "http" ? path : m.top.session.server + path
+end function
+
+function startRequest(method as string, url as string, body as dynamic, port as object) as object
+	session = m.top.session
+	transfer = newTransfer(url, port)
+	own = session.server <> "" and url.StartsWith(session.server + "/")
+	transfer.AddHeader("Authorization", authHeader(session, own))
+	transfer.AddHeader("Accept", "application/json, */*")
+	if body <> invalid then transfer.AddHeader("Content-Type", "application/json")
+	if method = "GET" then
+		transfer.AsyncGetToString()
+	else
+		transfer.SetRequest(method)
+		transfer.AsyncPostFromString(body = invalid ? "" : FormatJson(body))
+	end if
+	return transfer
+end function
+
+' Varios pedidos a la vez: [{ url, method, body, optional }]. Devuelve los textos en el mismo orden. Si falla uno se
+' lanza { message, code }, salvo que sea opcional: ahí queda invalid. Sin conexión, code es 0.
+function requestAll(list as object, timeoutMs = 30000 as integer) as object
+	port = CreateObject("roMessagePort")
+	results = []
+	pending = {}
+	failure = invalid
+	for i = 0 to list.Count() - 1
+		r = list[i]
+		transfer = startRequest(r.method ?? "GET", r.url, r.body, port)
+		pending[transfer.GetIdentity().ToStr()] = { transfer: transfer, at: i }
+		results.Push(invalid)
+	end for
+	clock = CreateObject("roTimespan")
+	while pending.Count() > 0
+		left = timeoutMs - clock.TotalMilliseconds()
+		msg = left > 0 ? Wait(left, port) : invalid
+		if msg = invalid
+			for each id in pending
+				pending[id].transfer.AsyncCancel()
+				if failure = invalid and list[pending[id].at].optional <> true then failure = { message: t("server_slow"), code: 0 }
+			end for
+			exit while
+		end if
+		if Type(msg) = "roUrlEvent" and msg.GetInt() = 1
+			id = msg.GetSourceIdentity().ToStr()
+			if pending.DoesExist(id)
+				at = pending[id].at
+				pending.Delete(id)
+				code = msg.GetResponseCode()
+				if code >= 200 and code < 300
+					results[at] = msg.GetString()
+				else if failure = invalid and list[at].optional <> true
+					failure = { message: code > 0 ? t("server_answered", code) : t("no_connection"), code: code > 0 ? code : 0 }
+				end if
+			end if
+		end if
+	end while
+	if failure <> invalid then throw failure
+	return results
+end function
+
+function request(method as string, url as string, body = invalid as dynamic, timeoutMs = 30000 as integer) as string
+	return requestAll([{ method: method, url: url, body: body }], timeoutMs)[0]
+end function
+
+function parsed(text as dynamic) as dynamic
+	return text = invalid or text = "" ? invalid : ParseJson(text)
+end function
+
+function getJson(path as string, q = {} as object) as object
+	data = parsed(request("GET", server(path, q)))
+	if data = invalid then throw { message: t("server_answered", "?"), code: 0 }
+	return data
+end function

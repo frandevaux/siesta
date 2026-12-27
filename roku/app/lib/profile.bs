@@ -1,0 +1,160 @@
+' Qué puede reproducir el Roku, preguntándoselo a roDeviceInfo. Hay dos partes: medir (con el aparato) y armar el perfil
+' (función pura, que se prueba sin él).
+
+const MAX_BITRATE = 200000000
+
+function deviceCaps() as object
+	di = CreateObject("roDeviceInfo")
+	display = di.GetDisplayProperties()
+	caps = {
+		audio: []
+		wide: []
+		surround: Instr(1, LCase(di.GetAudioOutputChannel()), "5.1") > 0
+		uhd: Instr(1, di.GetVideoMode(), "2160") > 0 or Instr(1, di.GetVideoMode(), "4320") > 0
+		hdr10: display.Hdr10 = true
+		hlg: display.HLG = true
+		dolbyVision: display.DolbyVision = true
+		h264Level: topLevel(di, "h264", [["5.1", 51], ["5.0", 50], ["4.2", 42], ["4.1", 41]], 41)
+		hevcLevel: 0
+		vp9: di.CanDecodeVideo({ Codec: "vp9" }).Result = true
+		av1Level: 0
+		mpeg2: di.CanDecodeVideo({ Codec: "mpeg2" }).Result = true
+	}
+	if di.CanDecodeVideo({ Codec: "hevc" }).Result = true
+		caps.hevcLevel = topLevel(di, "hevc", [["6.1", 183], ["6.0", 180], ["5.2", 156], ["5.1", 153], ["5.0", 150], ["4.1", 123]], 123)
+	end if
+	if di.CanDecodeVideo({ Codec: "av1" }).Result = true
+		caps.av1Level = topLevel(di, "av1", [["6.1", 17], ["6.0", 16], ["5.2", 14], ["5.1", 13], ["5.0", 12], ["4.1", 9]], 9)
+	end if
+	for each codec in ["aac", "ac3", "eac3", "mp3", "dts", "flac", "opus", "vorbis"]
+		' passthru: lo decodifica la barra de sonido o el receptor conectado
+		if di.CanDecodeAudio({ Codec: codec }).Result = true or di.CanDecodeAudio({ Codec: codec, PassThru: 1 }).Result = true
+			caps.audio.Push(codec)
+			if di.CanDecodeAudio({ Codec: codec, ChCnt: 6 }).Result = true or di.CanDecodeAudio({ Codec: codec, ChCnt: 6, PassThru: 1 }).Result = true then caps.wide.Push(codec)
+		end if
+	end for
+	return caps
+end function
+
+' levels va de mayor a menor, con el nombre para Roku y el número que usa Jellyfin: el primero aceptado es el tope.
+function topLevel(di as object, codec as string, levels as object, fallback as integer) as integer
+	for each l in levels
+		if di.CanDecodeVideo({ Codec: codec, Level: l[0] }).Result = true then return l[1]
+	end for
+	return fallback
+end function
+
+function condition(kind as string, property as string, value as dynamic) as object
+	return { "Condition": kind, "Property": property, "Value": value.ToStr(), "IsRequired": false }
+end function
+
+function codecProfile(codec as string, conditions as object, kind = "Video" as string) as object
+	return { "Type": kind, "Codec": codec, "Conditions": conditions }
+end function
+
+function only(wanted as object, available as object) as string
+	list = []
+	for each w in wanted
+		for each a in available
+			if a = w then list.Push(w)
+		end for
+	end for
+	return list.Join(",")
+end function
+
+function buildProfile(caps as object) as object
+	audio = []
+	audio.Append(caps.audio)
+	' Todos los Roku decodifican AAC estéreo
+	if only(["aac"], audio) = "" then audio.Push("aac")
+
+	hdr = "SDR"
+	' El HDR10+ agrega datos a un HDR10: sin soporte se ve como HDR10
+	if caps.hdr10 then hdr += "|HDR10|HDR10Plus"
+	if caps.hlg then hdr += "|HLG"
+	' Sin Dolby Vision igual se ve la capa de base, si la pantalla la acepta; el perfil 5 no la tiene
+	dovi = "|DOVIWithSDR"
+	if caps.hdr10 then dovi += "|DOVIWithHDR10|DOVIWithHDR10Plus|DOVIWithEL|DOVIWithELHDR10Plus|DOVIInvalid"
+	if caps.hlg then dovi += "|DOVIWithHLG"
+	if caps.dolbyVision then dovi += "|DOVI"
+
+	mp4 = ["h264"]
+	mkv = ["h264"]
+	codecs = [codecProfile("h264", [
+		condition("EqualsAny", "VideoProfile", "high|main|baseline|constrained baseline")
+		condition("EqualsAny", "VideoRangeType", "SDR")
+		condition("LessThanEqual", "VideoBitDepth", 8)
+		condition("LessThanEqual", "VideoLevel", caps.h264Level)
+	])]
+	if caps.hevcLevel > 0
+		mp4.Push("hevc")
+		mkv.Push("hevc")
+		codecs.Push(codecProfile("hevc", [
+			condition("EqualsAny", "VideoProfile", "main|main 10")
+			condition("EqualsAny", "VideoRangeType", hdr + dovi)
+			condition("LessThanEqual", "VideoLevel", caps.hevcLevel)
+		]))
+	end if
+	if caps.vp9
+		mkv.Push("vp9")
+		codecs.Push(codecProfile("vp9", [condition("EqualsAny", "VideoRangeType", hdr)]))
+	end if
+	if caps.av1Level > 0
+		mp4.Push("av1")
+		mkv.Push("av1")
+		codecs.Push(codecProfile("av1", [
+			condition("EqualsAny", "VideoProfile", "main")
+			condition("EqualsAny", "VideoRangeType", hdr + dovi)
+			condition("LessThanEqual", "VideoLevel", caps.av1Level)
+		]))
+	end if
+	if caps.mpeg2 then mkv.Push("mpeg2video")
+	' Sin códec: vale para cualquier video
+	codecs.Push({ "Type": "Video", "Conditions": [
+		condition("LessThanEqual", "Width", caps.uhd ? 3840 : 1920)
+		condition("LessThanEqual", "Height", caps.uhd ? 2160 : 1080)
+	] })
+	' Lo que no decodifica en envolvente llegaría mudo o mezclado: se convierte
+	narrow = []
+	for each a in audio
+		if only([a], caps.wide) = "" then narrow.Push(a)
+	end for
+	if narrow.Count() > 0 then codecs.Push(codecProfile(narrow.Join(","), [condition("LessThanEqual", "AudioChannels", 2)], "VideoAudio"))
+
+	mkvAudio = []
+	mkvAudio.Append(audio)
+	mkvAudio.Append(["pcm_s16le", "pcm_s24le"])
+	' En envolvente, AC3 primero: es lo que mejor pasa a una barra de sonido. Las listas van cortas porque Jellyfin rechaza
+	' las de más de 40 caracteres
+	hlsAudio = caps.surround ? only(["ac3", "eac3", "aac", "mp3"], audio) : only(["aac", "ac3", "eac3", "mp3"], audio)
+	hls = []
+	hls.Push(hlsProfile("ts", "h264", hlsAudio, caps.surround))
+	' El HEVC en HLS va en fMP4
+	if caps.hevcLevel > 0 then hls.Push(hlsProfile("mp4", "hevc", hlsAudio, caps.surround))
+
+	return {
+		"Name": "Siesta"
+		"MaxStaticBitrate": MAX_BITRATE
+		"MaxStreamingBitrate": MAX_BITRATE
+		"DirectPlayProfiles": [
+			{ "Type": "Video", "Container": "mp4,m4v,mov", "VideoCodec": mp4.Join(","), "AudioCodec": only(["aac", "ac3", "eac3", "mp3"], audio) }
+			{ "Type": "Video", "Container": "mkv", "VideoCodec": mkv.Join(","), "AudioCodec": mkvAudio.Join(",") }
+		]
+		"TranscodingProfiles": hls
+		"CodecProfiles": codecs
+		' Los de texto los dibuja la app; los de imagen (PGS, DVD) los incrusta el servidor
+		"SubtitleProfiles": [
+			{ "Format": "vtt", "Method": "External" }
+			{ "Format": "ass", "Method": "External" }
+			{ "Format": "ssa", "Method": "External" }
+		]
+	}
+end function
+
+function hlsProfile(container as string, video as string, audio as string, surround as boolean) as object
+	return {
+		"Type": "Video", "Context": "Streaming", "Protocol": "hls", "Container": container,
+		"VideoCodec": video, "AudioCodec": audio, "MaxAudioChannels": surround ? "6" : "2",
+		"MinSegments": 1, "BreakOnNonKeyFrames": false
+	}
+end function

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Avisos de reproducción, en fila: el "fin" nunca puede llegar antes que el avance anterior. -->
+<component name="Reporter" extends="Task">
+	<interface>
+		<field id="session" type="assocarray" />
+		<field id="event" type="assocarray" alwaysNotify="true" />
+		<field id="stopped" type="string" alwaysNotify="true" />
+	</interface>
+</component>

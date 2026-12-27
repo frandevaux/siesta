@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La única escena: las pantallas son clases (carpeta ui) que arman sus nodos acá adentro. -->
+<component name="Siesta" extends="Scene">
+	<interface>
+		<!-- Lo guardado en el registro, al arrancar -->
+		<field id="start" type="assocarray" onChange="onStart" />
+		<!-- Cambios para guardar en el registro -->
+		<field id="save" type="assocarray" alwaysNotify="true" />
+		<field id="leave" type="boolean" alwaysNotify="true" />
+	</interface>
+</component>

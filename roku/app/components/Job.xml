@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un trabajo fuera del hilo que dibuja: corre la función job_ de lib/api.bs que se llame como name. -->
+<component name="Job" extends="Task">
+	<interface>
+		<field id="session" type="assocarray" />
+		<field id="name" type="string" />
+		<field id="params" type="assocarray" />
+		<field id="progress" type="assocarray" alwaysNotify="true" />
+		<field id="result" type="assocarray" alwaysNotify="true" />
+	</interface>
+</component>

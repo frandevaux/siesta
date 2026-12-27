@@ -1,0 +1,27 @@
+{
+	"rootDir": "app",
+	"files": [
+		"manifest",
+		"source/**/*.bs",
+		"components/**/*.{xml,bs}",
+		"lib/**/*.bs",
+		"ui/**/*.bs",
+		"images/**/*",
+		"fonts/**/*",
+		{
+			"src": "../../LICENSE",
+			"dest": "LICENSE"
+		},
+		{
+			"src": "../NOTICE",
+			"dest": "NOTICE"
+		}
+	],
+	"stagingDir": "dist/app",
+	"autoImportComponentScript": true,
+	"createPackage": true,
+	"diagnosticFilters": [],
+	"sourceMap": false,
+	"outFile": "dist/siesta-roku.zip",
+	"retainStagingDir": true
+}
