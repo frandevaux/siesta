@@ -42,9 +42,9 @@ test('retoma, informa, pausa, busca y avisa el final', async () => {
 	const playing = reports('playing')[0].body
 	assert.equal(playing.ItemId, 'movie2')
 	assert.equal(playing.PlayMethod, 'DirectPlay')
-	assert.equal(playing.SubtitleStreamIndex, 3) // tele en español: subtítulos en español
-	await app.sees('Hola, esto es un subtítulo')
+	assert.equal(playing.SubtitleStreamIndex, -1) // apagados, aunque la tele esté en español
 	await reported('playing/progress')
+	assert.ok(!app.texts.includes('Hola, esto es un subtítulo'))
 	await app.press('OK')
 	await app.until('avisa la pausa', () => reports('playing/progress').at(-1).body.IsPaused === true)
 	// Sin avisos, el servidor corta la conversión al minuto
@@ -96,9 +96,11 @@ test('capítulos: saltar la intro y seguir con el próximo', async () => {
 })
 
 test('subtítulos en imagen, audio y calidad vuelven a pedir el video', async () => {
-	await open()
+	await open({ registry: { prefs: { subtitlelanguage: 'es-419' } } })
 	await app.press('OK')
 	await reported('playing')
+	assert.equal(reports('playing')[0].body.SubtitleStreamIndex, 3) // el idioma elegido en Ajustes
+	await app.sees('Hola, esto es un subtítulo')
 	await settle()
 	await app.press('down', 'down', 'right', 'OK')
 	await app.sees('Español latino')

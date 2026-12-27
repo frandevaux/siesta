@@ -49,7 +49,6 @@ Siesta is not in the Roku store. You install it with developer mode, which is fr
 - If the chosen audio track cannot be identified with certainty, the server repackages the video with that track only.
 - The sleep timer stops the video and leaves the player, but does not turn the TV off.
 - There is no playback speed, picture zoom, display refresh rate setting or row on the TV's home screen.
-- Subtitles start in Latin American Spanish if the Roku is in Spanish. In any other language they start turned off. You can change this in Settings.
 - Servers with a self-signed certificate do not work.
 
 ## Testing on a real Roku

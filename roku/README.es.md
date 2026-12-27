@@ -49,7 +49,6 @@ Siesta no está en la tienda de Roku. Se instala con el modo desarrollador, que 
 - Si no se puede reconocer con seguridad la pista de audio elegida, el servidor reempaqueta el video con esa sola.
 - El temporizador frena el video y sale del reproductor, pero no apaga la tele.
 - No están la velocidad de reproducción, el zoom de la imagen, el ajuste de la frecuencia de la pantalla ni la fila en el inicio de la tele.
-- Al empezar, los subtítulos van en español latino si el Roku está en español. Con otro idioma arrancan apagados. Se cambia en Ajustes.
 - Los servidores con certificado propio (https sin una autoridad reconocida) no funcionan.
 
 ## Pruebas en un Roku real

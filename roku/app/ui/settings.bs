@@ -7,7 +7,7 @@ const SETTING_PITCH = 104
 function defaultPrefs() as object
 	return {
 		' vacío = apagados
-		subtitleLanguage: inSpanish() ? LATIN : ""
+		subtitleLanguage: ""
 		' En porcentaje: un decimal guardado puede no volver igual
 		subtitleSize: 100
 		intros: "ask" ' "ask", "auto" u "off"
