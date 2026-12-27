@@ -147,7 +147,7 @@ try {
 	await page.evaluate(() => host.player.show())
 	await clean('controles', 'Subtitles', 'Audio', 'Chapters', 'Next episode', 'More options', 'Long show  ·  S1 E1'); await shot('4-player')
 	await press('Subtitles'); await clean('subtítulos', 'Off', 'Track 3'); await pick('Track 3')
-	await until(() => document.querySelector('.toast.show')); await clean('aviso de subtítulo', 'That subtitle isn’t available')
+	await until(() => /subtitle/.test((document.querySelector('.toast.show') || {}).textContent)); await clean('aviso de subtítulo', 'That subtitle isn’t available')
 	await press('Audio'); await clean('audio', 'Track 1', 'Track 2'); await back()
 	await press('Chapters'); await clean('capítulos', '0:00   Chapter 1', '0:30   Chapter 2'); await back()
 	for (const [name, ...wanted] of [['Speed', '0.5×', '1.25×', 'Normal'], ['Quality', en.quality_max, '40 Mbps'], ['Picture', 'Original', 'Fill and crop', 'Stretch'], ['Sync subtitles', 'Subtitles: no offset', 'Show 0.5 s earlier', 'Reset']]) {
