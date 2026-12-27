@@ -13,7 +13,15 @@
 
 Siesta is an **unofficial** app written in Kotlin with native views, made for devices with little memory such as the Chromecast with Google TV. The APK is 6 to 7 MB. The interface follows the language of your TV: Spanish if the TV is in Spanish, English otherwise.
 
-There is also an [LG TV version](lg/README.md), which is **experimental**: it has been tested on a single LG TV, with webOS 26.
+There are versions for other TVs too, all **experimental**:
+
+| Version | Status |
+|---|---|
+| [LG](lg/README.md), webOS 6 or later | Ready to download. Earlier versions ran on a single LG TV, with webOS 26; 0.8.0 has only been tested in a browser. |
+| [Samsung](tizen/README.md), 2020 models or later | Never tested on a real TV, only in a browser with a simulated one. You have to build it and sign it with your own Samsung certificate. |
+| [Roku](roku/README.md) | Never tested on a real Roku, only in a simulator that doesn't play video. You have to build it. |
+
+If you have a Samsung TV or a Roku and want to try it, [tell us how it went](https://github.com/frandevaux/siesta/issues).
 
 | | |
 |---|---|
@@ -24,7 +32,7 @@ There is also an [LG TV version](lg/README.md), which is **experimental**: it ha
 
 ## What it does
 
-This is what it does on Google TV and Android TV. The LG version has [some differences](lg/README.md#differences-from-google-tv).
+This is what it does on Google TV and Android TV. The other versions have some differences, listed in their own pages: [LG](lg/README.md#differences-from-google-tv), [Samsung](tizen/README.md) and [Roku](roku/README.md).
 
 - **Home** with what you are watching, recent additions, favorites and collections, plus a carousel that suggests different titles each time you open the app, with the critics' score if your server has it. There are tabs for movies, shows, collections and search, with filters by genre and unwatched, and sorting by Rotten Tomatoes or audience rating among others.
 - **Always up to date**: what you add to the server shows up within a minute, without restarting the app. You can also refresh from Settings.
@@ -80,7 +88,7 @@ You need JDK 21 and the Android SDK (API 35).
 ./gradlew :app:testReleaseUnitTest :app:assembleRelease
 ```
 
-The APKs are written to `app/build/outputs/apk/release/`. The LG version is built separately, from [`lg/`](lg/README.md#build).
+The APKs are written to `app/build/outputs/apk/release/`. The other versions are built separately, from [`lg/`](lg/README.md#build), [`tizen/`](tizen/README.md) and [`roku/`](roku/README.md).
 
 <details>
 <summary>Sign with your own key</summary>
@@ -107,12 +115,13 @@ keyPassword=...
 Translations and corrections are welcome as pull requests or [issues](https://github.com/frandevaux/siesta/issues).
 
 - **Google TV and Android TV**: copy `app/src/main/res/values/strings.xml` to `values-xx/strings.xml`, where `xx` is the language code, translate it, and add the language to `app/src/main/res/xml/locales.xml`.
-- **LG**: copy `lg/src/texts/en.js` to `xx.js`, translate it, and add it to `LANGUAGES` in `lg/src/texts.js`.
+- **LG and Samsung**: copy `lg/src/texts/en.js` to `xx.js`, translate it, and add it to `LANGUAGES` in `lg/src/texts.js`. Samsung has a few texts of its own in `tizen/src/texts`.
+- **Roku**: copy `roku/app/lib/texts/en.bs`, translate it, and add it to `roku/app/lib/texts.bs`.
 
 The tests check that no text or placeholder is missing. Code comments and commit messages are in Spanish; issues are fine in either language.
 
 ## License
 
-GPL-3.0 or later; see [LICENSE](LICENSE). Siesta reuses code from [DUNE](https://github.com/Sam42a/DUNE) and [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv). The details and third-party components are listed in [NOTICE](NOTICE) and [lg/NOTICE](lg/NOTICE).
+GPL-3.0 or later; see [LICENSE](LICENSE). Siesta reuses code from [DUNE](https://github.com/Sam42a/DUNE) and [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv). The details and third-party components are listed in [NOTICE](NOTICE), [lg/NOTICE](lg/NOTICE), [tizen/NOTICE](tizen/NOTICE) and [roku/NOTICE](roku/NOTICE).
 
-Screenshots come from the [public Jellyfin demo](https://demo.jellyfin.org). Caminandes is by the Blender Foundation (CC BY). Siesta is not affiliated with the Jellyfin project or LG.
+Screenshots come from the [public Jellyfin demo](https://demo.jellyfin.org). Caminandes is by the Blender Foundation (CC BY). Siesta is not affiliated with the Jellyfin project, LG, Samsung or Roku.

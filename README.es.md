@@ -13,7 +13,15 @@
 
 Siesta es una app **no oficial**, hecha en Kotlin con vistas nativas y pensada para equipos con poca memoria, como el Chromecast con Google TV. El APK pesa entre 6 y 7 MB. La interfaz sigue el idioma de la tele: español si está en español y, si no, inglés.
 
-También hay una [versión para teles LG](lg/README.es.md), **experimental**: se probó en una sola tele LG, con webOS 26.
+También hay versiones para otras teles, todas **experimentales**:
+
+| Versión | Estado |
+|---|---|
+| [LG](lg/README.es.md), webOS 6 o posterior | Lista para descargar. Las versiones anteriores se probaron en una sola tele LG, con webOS 26; la 0.8.0, solo en un navegador. |
+| [Samsung](tizen/README.es.md), modelos 2020 o posteriores | Nunca se probó en una tele real, solo en un navegador que la simula. Hay que compilarla y firmarla con un certificado de Samsung propio. |
+| [Roku](roku/README.es.md) | Nunca se probó en un Roku real, solo en un simulador que no reproduce video. Hay que compilarla. |
+
+Si tenés una Samsung o un Roku y querés probarla, [contanos cómo te fue](https://github.com/frandevaux/siesta/issues).
 
 | | |
 |---|---|
@@ -24,7 +32,7 @@ También hay una [versión para teles LG](lg/README.es.md), **experimental**: se
 
 ## Qué hace
 
-Esto es lo que hace en Google TV y Android TV. La versión LG tiene [algunas diferencias](lg/README.es.md#diferencias-con-google-tv).
+Esto es lo que hace en Google TV y Android TV. Las otras versiones tienen algunas diferencias, detalladas en sus páginas: [LG](lg/README.es.md#diferencias-con-google-tv), [Samsung](tizen/README.es.md) y [Roku](roku/README.es.md).
 
 - **Inicio** con lo que estás viendo, novedades, favoritos y colecciones, y un carrusel que propone títulos distintos cada vez que abrís la app, con el puntaje de la crítica si tu servidor lo tiene. Hay pestañas de películas, series, colecciones y búsqueda, con filtros por género y por lo que falta ver, y orden por Rotten Tomatoes o por puntuación de la gente, entre otros.
 - **Siempre al día**: lo que agregás al servidor aparece en menos de un minuto, sin reiniciar la app. También se puede actualizar desde Ajustes.
@@ -80,7 +88,7 @@ Hacen falta JDK 21 y el SDK de Android (API 35).
 ./gradlew :app:testReleaseUnitTest :app:assembleRelease
 ```
 
-Los APK quedan en `app/build/outputs/apk/release/`. La versión LG se compila aparte, desde [`lg/`](lg/README.es.md#compilar).
+Los APK quedan en `app/build/outputs/apk/release/`. Las otras versiones se compilan aparte, desde [`lg/`](lg/README.es.md#compilar), [`tizen/`](tizen/README.es.md) y [`roku/`](roku/README.es.md).
 
 <details>
 <summary>Firmar con una clave propia</summary>
@@ -107,12 +115,13 @@ keyPassword=...
 Las traducciones y correcciones son bienvenidas, como pull request o en [Issues](https://github.com/frandevaux/siesta/issues).
 
 - **Google TV y Android TV**: copiá `app/src/main/res/values/strings.xml` a `values-xx/strings.xml`, donde `xx` es el código del idioma, traducilo y sumá el idioma a `app/src/main/res/xml/locales.xml`.
-- **LG**: copiá `lg/src/texts/en.js` a `xx.js`, traducilo y sumalo a `LANGUAGES` en `lg/src/texts.js`.
+- **LG y Samsung**: copiá `lg/src/texts/en.js` a `xx.js`, traducilo y sumalo a `LANGUAGES` en `lg/src/texts.js`. Samsung tiene unos pocos textos propios en `tizen/src/texts`.
+- **Roku**: copiá `roku/app/lib/texts/en.bs`, traducilo y sumalo a `roku/app/lib/texts.bs`.
 
 Las pruebas verifican que no falte ningún texto ni dato.
 
 ## Licencia
 
-GPL-3.0 o posterior; ver [LICENSE](LICENSE). Siesta reutiliza código de [DUNE](https://github.com/Sam42a/DUNE) y [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv); el detalle y los componentes de terceros están en [NOTICE](NOTICE) y [lg/NOTICE](lg/NOTICE).
+GPL-3.0 o posterior; ver [LICENSE](LICENSE). Siesta reutiliza código de [DUNE](https://github.com/Sam42a/DUNE) y [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv); el detalle y los componentes de terceros están en [NOTICE](NOTICE), [lg/NOTICE](lg/NOTICE), [tizen/NOTICE](tizen/NOTICE) y [roku/NOTICE](roku/NOTICE).
 
-Las capturas son de la [demo pública de Jellyfin](https://demo.jellyfin.org). Caminandes es de la Blender Foundation (CC BY). Siesta no está afiliada al proyecto Jellyfin ni a LG.
+Las capturas son de la [demo pública de Jellyfin](https://demo.jellyfin.org). Caminandes es de la Blender Foundation (CC BY). Siesta no está afiliada al proyecto Jellyfin, ni a LG, Samsung o Roku.
