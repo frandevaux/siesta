@@ -31,10 +31,31 @@ class Backdrop
 			n = m.sharp[m.front]
 			n.opacity = 0
 			url = imageUrl(ref, 1920, 1080)
-			if n.uri = url and url <> "" then fade(n, 1, 0.45) else n.uri = url
+			if n.uri <> url
+				n.uri = url
+			else if n.loadStatus = "ready"
+				fade(n, 1, 0.45)
+			else if n.loadStatus <> "loading"
+				n.uri = ""
+				n.uri = url
+			end if
 		end if
 		m.blur(blurred)
 	end sub
+
+	' Baja por adelantado el que va a seguir, en el nodo que no se ve: al mostrarlo aparece junto con su título.
+	sub prepare(ref as dynamic)
+		n = m.sharp[1 - m.front]
+		if (ref ?? "") = "" or ref = (m.ref ?? "") or n.opacity > 0 then return
+		url = imageUrl(ref, 1920, 1080)
+		if n.uri <> url then n.uri = url
+	end sub
+
+	' false mientras el preparado todavía está bajando.
+	function prepared(ref as dynamic) as boolean
+		n = m.sharp[1 - m.front]
+		return n.uri = "" or n.uri <> imageUrl(ref, 1920, 1080) or n.loadStatus <> "loading"
+	end function
 
 	' Un nodo reutilizado puede avisar tarde por la imagen anterior: solo cuenta el que está adelante.
 	sub loaded(status as dynamic, i as dynamic)

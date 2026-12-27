@@ -13,6 +13,7 @@ class Hero
 	private carousel as boolean
 	private info as object
 	private logo as object
+	private nextLogo as object
 	private title as object
 	private episode as object
 	private meta as object
@@ -31,6 +32,7 @@ class Hero
 		m.root = group(parent)
 		m.info = group(m.root)
 		m.logo = node("Poster", m.info)
+		m.nextLogo = node("Poster", m.info, { visible: false })
 		listen(m.logo, "loadStatus", handler(m, "logoLoaded"))
 		m.title = label(m.info, SIDE, 0, "display_bold", 84, WHITE, { width: 1120, wrap: true, maxLines: 2, lineSpacing: -14 })
 		m.episode = label(m.info, SIDE, 0, "semibold", 36, WHITE, { width: 960 })
@@ -123,6 +125,12 @@ class Hero
 		m.bindMeta(it)
 		m.overview.text = CreateObject("roRegex", "<[^>]*>", "").ReplaceAll(it.overview ?? "", " ").Trim()
 		m.arrange()
+	end sub
+
+	' Deja a mano el logo del que va a seguir.
+	sub prepare(it as object)
+		url = imageUrl(it.logo, 660, 192)
+		if m.nextLogo.uri <> url then m.nextLogo.uri = url
 	end sub
 
 	sub logoLoaded(status as dynamic, _arg as dynamic)

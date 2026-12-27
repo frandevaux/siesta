@@ -135,7 +135,11 @@ export async function start(options = {}) {
 			const auth = req.headers.authorization ?? ''
 			s.requests.push({ method: req.method, path, q, body, auth })
 			let m
-			if ((m = path.match(/^\/items\/([^/]+)\/images\/(\w+)/))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(image(m[1], m[2], Number(q.fillwidth ?? 100), Number(q.fillheight ?? 100))); return }
+			if ((m = path.match(/^\/items\/([^/]+)\/images\/(\w+)/))) {
+				const [, id, type] = m
+				setTimeout(() => { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(image(id, type, Number(q.fillwidth ?? 100), Number(q.fillheight ?? 100))) }, type === 'backdrop' ? s.slow ?? 0 : 0)
+				return
+			}
 			if (path.includes('/trickplay/')) { res.writeHead(auth.includes('Token="llave"') ? 200 : 401, { 'Content-Type': 'image/jpeg' }); res.end(sheet(path)); return }
 			if (path.endsWith('/subs.vtt')) { res.end(s.subtitles ?? 'WEBVTT\n\n00:00:00.000 --> 02:00:00.000\nHola, esto es un subtítulo\n'); return }
 			const r = answer(req.method, path, q, body, auth.includes('Token="llave"'))

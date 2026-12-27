@@ -79,7 +79,7 @@ La consola del canal se ve con `telnet 192.168.1.50 8085`.
 | Comando | Qué hace |
 |---|---|
 | `npm run package` | Valida el código y arma el zip |
-| `npm test` | Prueba la lógica y recorre la app en el simulador (unos siete minutos) |
+| `npm test` | Prueba la lógica y recorre la app en el simulador (menos de dos minutos) |
 | `npm run screenshots` | Rehace las capturas de esta página con la demo |
 | `npm run images` | Rehace los íconos y los gráficos |
 

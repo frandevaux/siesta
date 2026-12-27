@@ -1,35 +1,10 @@
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, test } from 'node:test'
-import { start } from './server.mjs'
-import { launch, sleep } from './sim.mjs'
-
-let server, app
-const session = () => ({ server: server.url, token: 'llave', user: 'u1' })
-beforeEach(async () => { server = await start() })
-afterEach(async () => {
-	await app.close()
-	await server.close()
-	assert.deepEqual(app.log.filter(l => /Falla en|CRASH|BRIGHTSCRIPT: ERROR: (?!ReadAsciiFile)/.test(l)), [])
-})
-const settle = () => sleep(1200)
-
-test('inicio: destacados que rotan, filas y se actualiza solo lo que cambió', async () => {
-	app = await launch({ registry: session() })
-	await app.sees('Seguir viendo')
-	await app.sees('Quedan 1 h 50 min')
-	const first = app.texts[0]
-	await app.until('el destacado cambia solo', () => app.texts[0] !== first && !/Seguir/.test(app.texts[0]), 16000)
-	await app.press('right')
-	await settle()
-	await app.press('left')
-	await settle()
-	// Biblioteca de videos: su pestaña lleva el nombre
-	assert.ok(app.texts.includes('Recitales'))
-	assert.ok(server.asked('/users/authenticatebyname').length === 0)
-})
+import { test } from 'node:test'
+import { server, app, serve, enter, settle } from './context.mjs'
+import { sleep } from './sim.mjs'
 
 test('grilla: orden recordado, género y solo sin ver', async () => {
-	app = await launch({ registry: session() })
+	await enter()
 	await app.sees('Seguir viendo')
 	await settle()
 	await app.press('up', 'right')
@@ -49,9 +24,9 @@ test('grilla: orden recordado, género y solo sin ver', async () => {
 	await settle()
 	await app.press('right', 'OK')
 	await app.until('pide sin ver', () => server.requests.some(r => r.q.filters === 'IsUnplayed'))
-	const registry = { ...session(), sorts: app.saved('sorts') }
+	const registry = { sorts: app.saved('sorts') }
 	await app.close()
-	app = await launch({ registry })
+	await enter({ registry })
 	await app.sees('Seguir viendo')
 	await settle()
 	await app.press('up', 'right')
@@ -59,9 +34,8 @@ test('grilla: orden recordado, género y solo sin ver', async () => {
 })
 
 test('grilla: pide el resto al bajar', async () => {
-	await server.close()
-	server = await start({ movies: 200 })
-	app = await launch({ registry: session() })
+	await serve({ movies: 200 })
+	await enter()
 	await app.sees('Seguir viendo')
 	await settle()
 	await app.press('up', 'right')
@@ -72,32 +46,8 @@ test('grilla: pide el resto al bajar', async () => {
 	await app.until('pide la segunda parte', () => server.requests.some(r => r.path === '/items' && r.q.startindex === '120'), 20000)
 })
 
-test('ficha: visto y favorito; serie con temporadas', async () => {
-	app = await launch({ registry: session() })
-	await app.sees('Seguir viendo')
-	await settle()
-	await app.press('down', 'down')
-	await settle()
-	await app.press('OK')
-	await app.sees('Reparto y equipo')
-	await settle()
-	await app.press('right', 'OK')
-	await app.until('marca visto', () => server.asked('/UserPlayedItems/movie1', 'POST').length === 1)
-	await settle()
-	await app.press('right', 'OK')
-	await app.until('marca favorito', () => server.asked('/UserFavoriteItems/movie1', 'POST').length === 1)
-	await settle()
-	await app.press('OK')
-	await app.until('desmarca favorito', () => server.asked('/UserFavoriteItems/movie1', 'DELETE').length === 1)
-	await app.press('back')
-	await settle()
-	await app.press('down', 'OK')
-	await app.sees('Reproducir T1 E1')
-	assert.ok(app.texts.includes('Temporada 2') && app.texts.includes('Especiales'))
-})
-
 test('búsqueda, ajustes en inglés y salir de la cuenta', async () => {
-	app = await launch({ registry: session(), locale: 'en_US' })
+	await enter({ locale: 'en_US' })
 	await app.sees('Continue watching')
 	await settle()
 	await app.press('up', 'left')

@@ -34,7 +34,7 @@ function patch(name, r, border = 0) {
 	}
 	save(`${name}.9.png`, c)
 }
-for (const r of [4, 6, 20, 24, 30, 34, 36, 42, 48]) patch(`r${r}`, r)
+for (const r of [4, 6, 20, 24, 30, 34, 36, 42, 45, 48]) patch(`r${r}`, r)
 patch('field', 48, 4)
 patch('ring', 34, 2)
 

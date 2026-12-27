@@ -27,7 +27,8 @@ class Pills
 		gap = m.small ? 20 : 24
 		x = 0
 		for each b in list
-			frame = node("Group", m.root, { translation: [x, 0] })
+			place = node("Group", m.root, { translation: [x, 0] })
+			frame = node("Group", place)
 			name = invalid
 			icon = invalid
 			text = invalid
@@ -44,10 +45,10 @@ class Pills
 				icon = picture(frame, "i_" + b.icon, (h - iconSize) / 2, (h - iconSize) / 2, iconSize, iconSize, WHITE)
 				if (b.label ?? "") <> "" then name = label(frame, h / 2 - 200, h + 4, "semibold", 23, WHITE, { width: 400, horizAlign: "center", text: b.label, visible: false })
 			end if
-			pill = rounded(frame, Int(r), 0, 0, w, h, m.back)
-			frame.insertChild(pill, 0)
+			pill = rounded(place, Int(r), 0, 0, w, h, m.back)
+			place.insertChild(pill, 0)
 			frame.scaleRotateCenter = [w / 2, h / 2]
-			m.views.Push({ frame: frame, pill: pill, text: text, icon: icon, name: name })
+			m.views.Push({ frame: frame, pill: pill, w: w, h: h, text: text, icon: icon, name: name })
 			x += w + gap
 		end for
 		m.width = x - gap
@@ -64,6 +65,14 @@ class Pills
 			if v.text <> invalid then v.text.color = on ? BLACK : WHITE
 			if v.icon <> invalid then v.icon.blendColor = on ? BLACK : WHITE
 			if v.name <> invalid then v.name.visible = on
+			' El fondo cambia de medida en píxeles enteros en vez de agrandarse con el resto: con medidas partidas se ve una
+			' costura donde empieza la punta redonda
+			dx = on ? CInt(v.w * 0.03) : 0
+			dy = on ? CInt(v.h * 0.03) : 0
+			v.pill.translation = [-dx, -dy]
+			v.pill.uri = `pkg:/images/r${Int(v.h / 2) + dy}.9.png`
+			v.pill.width = v.w + 2 * dx
+			v.pill.height = v.h + 2 * dy
 			grow(v.frame, on ? 1.06 : 1, seconds)
 		end for
 	end sub

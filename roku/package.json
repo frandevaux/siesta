@@ -7,7 +7,7 @@
 	"scripts": {
 		"images": "node tools/imagenes.mjs",
 		"package": "bsc --project bsconfig.json",
-		"test": "npm run package && node --test --test-concurrency=1 --test-timeout=120000 \"tests/*.test.mjs\"",
+		"test": "npm run package && node --test --test-concurrency=8 --test-timeout=180000 \"tests/*.test.mjs\"",
 		"screenshots": "npm run package && node tools/capturas.mjs"
 	},
 	"devDependencies": {

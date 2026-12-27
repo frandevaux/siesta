@@ -79,7 +79,7 @@ The channel's console is at `telnet 192.168.1.50 8085`.
 | Command | What it does |
 |---|---|
 | `npm run package` | Validates the code and creates the zip |
-| `npm test` | Tests the logic and walks through the app in the simulator (about seven minutes) |
+| `npm test` | Tests the logic and walks through the app in the simulator (under two minutes) |
 | `npm run screenshots` | Retakes the screenshots on this page using the demo |
 | `npm run images` | Redraws the icons and graphics |
 

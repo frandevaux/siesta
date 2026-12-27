@@ -3,6 +3,8 @@ import "pkg:/ui/hero.bs"
 import "pkg:/ui/featured.bs"
 
 const AUTO_MS = 10000
+' Cuánto más se espera al fondo que sigue.
+const PATIENCE_MS = 4000
 ' Con cuántos títulos por delante el carrusel pide más.
 const AHEAD = 5
 
@@ -149,7 +151,15 @@ class HomePage extends BasePage
 		quiet = host().touched.TotalMilliseconds()
 		if quiet < waited then waited = quiet
 		m.header.setProgress(waited / AUTO_MS)
+		' Un rato después del cambio, cuando el fondo anterior ya se fue
+		following = m.featured[(m.index + 1) mod m.featured.Count()]
+		if waited > 1500
+			host().backdrop.prepare(following.backdrop)
+			m.header.prepare(following)
+		end if
 		if waited < AUTO_MS then return
+		' El título espera a su fondo, pero no para siempre
+		if waited < AUTO_MS + PATIENCE_MS and not host().backdrop.prepared(following.backdrop) then return
 		m.before = m.featured[m.index]
 		m.turned.Mark()
 		m.turn(1)

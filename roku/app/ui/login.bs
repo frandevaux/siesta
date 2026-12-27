@@ -74,7 +74,7 @@ class Login
 		end if
 		m.buttons.selected = 0
 		m.buttons.setButtons(list)
-		m.buttons.root.translation = [(1920 - m.buttons.width) / 2, y + 30]
+		m.buttons.root.translation = [Int((1920 - m.buttons.width) / 2), y + 30]
 		m.stops.Push({ kind: "buttons" })
 		if m.at > m.stops.Count() - 1 then m.at = m.stops.Count() - 1
 		m.paint()
@@ -94,7 +94,7 @@ class Login
 	private function serverPill(y as integer, s as object) as integer
 		pill = new Pills(m.fieldsBox, 0, y)
 		pill.setButtons([{ text: joined2(s.name, shownAddress(s.url)), maxWidth: 1040, action: handler(m, "connectTo", s) }])
-		pill.root.translation = [(1920 - pill.width) / 2, y]
+		pill.root.translation = [Int((1920 - pill.width) / 2), y]
 		m.stops.Push({ kind: "server", pill: pill })
 		return y + 104
 	end function
