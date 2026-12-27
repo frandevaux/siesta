@@ -53,14 +53,14 @@ Siesta no está en la tienda de Roku. Se instala con el modo desarrollador, que 
 
 ## Pruebas en un Roku real
 
-**Probado en el simulador, contra un servidor falso**: ingreso con contraseña y Quick Connect, sesión recordada, navegación, búsqueda, favoritos, ajustes, qué se le pide al servidor para reproducir y los avisos de avance y de final. El video está imitado: no se decodifica nada.
+**Probado en el simulador, contra un servidor falso**: ingreso con contraseña y Quick Connect, sesión recordada, navegación, búsqueda, favoritos, ajustes, qué se le pide al servidor para reproducir y los avisos de avance y de final. También la búsqueda de servidores en una red simulada, los cortes de red, los videos que no arrancan o se traban, el temporizador y las miniaturas. El video está imitado: no se decodifica nada.
 
 **Falta probar**:
 
 - Todo lo que sea video de verdad: reproducción directa, HLS, HDR, Dolby Vision, sonido envolvente, cambio de pista de audio y precisión al adelantar.
 - Que el perfil armado con lo que informa cada modelo sea correcto.
 - La fluidez y la memoria, sobre todo en los Roku más baratos.
-- La búsqueda de servidores en la red y los servidores con https.
+- La búsqueda de servidores en una red de verdad y los servidores con https.
 - El teclado y el control de Roku reales.
 
 Si la probás, contá cómo te fue en [Issues](https://github.com/frandevaux/siesta/issues), con el modelo y la versión de Roku OS.
@@ -79,7 +79,7 @@ La consola del canal se ve con `telnet 192.168.1.50 8085`.
 | Comando | Qué hace |
 |---|---|
 | `npm run package` | Valida el código y arma el zip |
-| `npm test` | Prueba la lógica y recorre la app en el simulador (unos cuatro minutos) |
+| `npm test` | Prueba la lógica y recorre la app en el simulador (unos siete minutos) |
 | `npm run screenshots` | Rehace las capturas de esta página con la demo |
 | `npm run images` | Rehace los íconos y los gráficos |
 

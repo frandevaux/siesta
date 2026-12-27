@@ -49,6 +49,21 @@ export async function start(options = {}) {
 		return images.get(key)
 	}
 
+	// Una hoja de miniaturas de 2 × 2: cada cuadro con su color, y el número de hoja
+	const QUARTERS = ['#c00000', '#00a000', '#0000c0', '#c0c000']
+	function sheet(path) {
+		const c = canvas.createCanvas(640, 360)
+		const x = c.getContext('2d')
+		QUARTERS.forEach((color, i) => {
+			x.fillStyle = color
+			x.fillRect((i % 2) * 320, (i >> 1) * 180, 320, 180)
+			x.fillStyle = '#fff'
+			x.font = '48px sans-serif'
+			x.fillText(`${Number(path.match(/(\d+)\.jpg$/)[1]) * 4 + i}`, (i % 2) * 320 + 20, (i >> 1) * 180 + 60)
+		})
+		return c.toBuffer('image/jpeg')
+	}
+
 	function answer(method, path, q, body, authorized) {
 		const list = (items, total = items.length) => ({ Items: items, TotalRecordCount: total + s.added, StartIndex: 0 })
 		if (path === '/system/info/public') return { Id: 'servidor1', ServerName: 'Casa', Version: '10.11.0' }
@@ -109,6 +124,7 @@ export async function start(options = {}) {
 
 	const server = http.createServer((req, res) => {
 		const chunks = []
+		if (s.down) { req.socket.destroy(); return }
 		req.on('data', c => chunks.push(c))
 		req.on('end', () => {
 			const url = new URL(req.url, 'http://x')
@@ -120,7 +136,7 @@ export async function start(options = {}) {
 			s.requests.push({ method: req.method, path, q, body, auth })
 			let m
 			if ((m = path.match(/^\/items\/([^/]+)\/images\/(\w+)/))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(image(m[1], m[2], Number(q.fillwidth ?? 100), Number(q.fillheight ?? 100))); return }
-			if (path.includes('/trickplay/')) { res.writeHead(auth.includes('Token="llave"') ? 200 : 401, { 'Content-Type': 'image/jpeg' }); res.end(image('hoja', path, 640, 360)); return }
+			if (path.includes('/trickplay/')) { res.writeHead(auth.includes('Token="llave"') ? 200 : 401, { 'Content-Type': 'image/jpeg' }); res.end(sheet(path)); return }
 			if (path.endsWith('/subs.vtt')) { res.end(s.subtitles ?? 'WEBVTT\n\n00:00:00.000 --> 02:00:00.000\nHola, esto es un subtítulo\n'); return }
 			const r = answer(req.method, path, q, body, auth.includes('Token="llave"'))
 			if (typeof r === 'number') { res.writeHead(r); res.end(); return }

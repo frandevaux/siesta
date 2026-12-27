@@ -155,6 +155,8 @@ function texts_en() as object
 		server_answered: "the server answered {0}"
 		no_video_file: "there is no video file"
 		unsupported: "unsupported format"
+		stalled: "the video got stuck"
+		never_started: "the video didn’t start"
 		server_slow: "the server didn’t respond in time"
 		signed_out: "Your session ended. Sign in again."
 		keyboard_done: "Done"

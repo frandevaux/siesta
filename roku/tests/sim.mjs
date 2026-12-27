@@ -23,7 +23,7 @@ function patch(dir, file, from, to) {
 }
 
 // Copia del canal cuyo programa principal, además, cuenta los textos que se ven. Con network (ver network.mjs) todos los
-// pedidos y la difusión van a una red de mentira en esta máquina. fast acorta las esperas: { minute } en ms.
+// pedidos y la difusión van a una red de mentira en esta máquina. fast acorta las esperas: { minute, open, convert, stuck } en ms.
 function probed({ network, fast = {} }) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'siesta-sim-'))
 	fs.cpSync(path.join(root, 'dist/app'), dir, { recursive: true })
@@ -48,6 +48,9 @@ end function
 		patch(dir, 'lib/http.brs', 'transfer.SetUrl(url)', `transfer.SetUrl("${network.url}/" + url.replace("://", "/"))`)
 		patch(dir, 'lib/api.brs', '255.255.255.255:7359', `127.0.0.1:${network.udp}`)
 	}
+	if (fast.open) patch(dir, 'ui/player.brs', '> 25000', `> ${fast.open}`)
+	if (fast.convert) patch(dir, 'ui/player.brs', '> 60000', `> ${fast.convert}`)
+	if (fast.stuck) patch(dir, 'ui/player.brs', '< 30000', `< ${fast.stuck}`)
 	if (fast.minute) patch(dir, 'ui/player.brs', 'minutes * 60000', `minutes * ${fast.minute}`)
 	return dir
 }
@@ -97,7 +100,7 @@ export async function launch({ network, fast, registry = {}, locale = 'es_MX', v
 		if (what === 'play') {
 			if (v.fail) { media(MediaEvent.Failed, v.fail); return }
 			if (v.stall) return
-			v.playing = true
+			v.playing = !v.frozen
 			media(MediaEvent.StartStream)
 			Atomics.store(shared, DataType.VDR, v.duration)
 		} else if (what === 'pause') { v.playing = false; media(MediaEvent.Paused) }
@@ -149,7 +152,11 @@ export async function launch({ network, fast, registry = {}, locale = 'es_MX', v
 	app.shot = file => {
 		const f = app.frame
 		const c = canvas.createCanvas(f.width, f.height)
-		c.getContext('2d').putImageData(new canvas.ImageData(new Uint8ClampedArray(f.data), f.width, f.height), 0, 0)
+		const g = c.getContext('2d')
+		g.putImageData(new canvas.ImageData(new Uint8ClampedArray(f.data), f.width, f.height), 0, 0)
+		// Donde iría el video queda transparente
+		g.globalCompositeOperation = 'destination-over'
+		g.fillRect(0, 0, f.width, f.height)
 		return fs.promises.writeFile(file, c.toBuffer(file.endsWith('.jpg') ? 'image/jpeg' : 'image/png'))
 	}
 	app.saved = key => { const v = [...app.registry].find(([k]) => k.endsWith('.' + key)); return v ? JSON.parse(v[1]).v : undefined }

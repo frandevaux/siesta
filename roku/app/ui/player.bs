@@ -4,6 +4,11 @@ import "pkg:/ui/subtitles.bs"
 import "pkg:/lib/api.bs"
 
 const OPEN_TIMEOUT_MS = 25000
+' Una conversión puede tardar más en arrancar.
+const CONVERT_TIMEOUT_MS = 60000
+' Quieto sin que el Roku avise nada: cuándo pedirlo otra vez y cuántas veces seguidas.
+const STUCK_MS = 30000
+const STUCK_RETRIES = 2
 const LINE_WIDTH = 1728
 ' Temporizador: al terminar lo que se está viendo.
 const AT_END = -1
@@ -43,6 +48,8 @@ class Player
 	private started = false as boolean
 	' Posición pedida mientras el video todavía no arrancó, o -1.
 	private pendingMs = -1 as integer
+	' Dónde se pidió que arranque, hasta que el Roku informe una posición: al principio puede decir 0.
+	private fromMs = 0 as integer
 	private audioApplied = false as boolean
 	private buffering = true as boolean
 
@@ -59,6 +66,11 @@ class Player
 	private failures = 0 as integer
 	private cuts = 0 as integer
 	private remuxed = "" as string
+	' Dónde está, desde cuándo, cuánto avanzó de corrido y cuántas veces se trabó.
+	private stillAt = -1 as integer
+	private stillSince = 0 as integer
+	private advanced = 0 as integer
+	private stalls = 0 as integer
 	private dead = false as boolean
 
 	private subs as object
@@ -161,6 +173,7 @@ class Player
 			m.audioIndex = invalid
 			m.subtitleIndex = -1
 			m.shiftMs = 0
+			m.stalls = 0
 			m.dropTiles()
 		end if
 		m.pendingMs = startMs
@@ -176,7 +189,9 @@ class Player
 		m.loading = invalid
 		if m.dead then return
 		if r.failed <> invalid
-			if r.failed.code = 0 and not asked.fresh and m.waitNetwork(asked.mode) then return
+			' 502 a 504: el servidor se está reiniciando detrás de un proxy
+			code = r.failed.code
+			if (code = 0 or (code >= 502 and code <= 504)) and not asked.fresh and m.waitNetwork(asked.mode) then return
 			m.fail(r.failed.message)
 			return
 		end if
@@ -223,6 +238,9 @@ class Player
 		m.pendingMs = startMs
 		m.started = false
 		m.audioApplied = false
+		m.fromMs = startMs
+		m.stillAt = -1
+		m.advanced = 0
 		m.buffering = true
 		m.opened.Mark()
 		listen(m.video, "state", handler(m, "stateChanged", m.video.id))
@@ -243,6 +261,7 @@ class Player
 	private function positionMs() as integer
 		if m.pendingMs >= 0 then return m.pendingMs
 		if m.video = invalid or m.video.position = invalid then return 0
+		if m.video.position = 0 then return m.fromMs
 		return Int(m.video.position * 1000)
 	end function
 
@@ -276,13 +295,14 @@ class Player
 			m.buffering = true
 			m.spin(true)
 		else if state = "finished"
-			if m.sleepAt = AT_END then m.leave() else m.playNext()
+			m.ended()
 		else if state = "error"
 			m.failed()
 		end if
 	end sub
 
-	sub moved(_position as dynamic, _arg as dynamic)
+	sub moved(position as dynamic, _arg as dynamic)
+		if position <> invalid and position > 0 then m.fromMs = 0
 		m.drawSubs()
 	end sub
 
@@ -297,6 +317,7 @@ class Player
 		total = m.durationMs()
 		if total > 0 and ms > total - 1000 then ms = total - 1000
 		if ms < 0 then ms = 0
+		m.fromMs = 0
 		m.video.seek = ms / 1000
 	end sub
 
@@ -471,10 +492,17 @@ class Player
 		at = m.positionMs()
 		present = m.uptime.TotalMilliseconds()
 		' Hay archivos con el índice al final: el Roku leería gigas antes de arrancar
-		if not m.started and m.mode = DIRECT and m.loading = invalid and m.retrying = invalid and m.opened.TotalMilliseconds() > OPEN_TIMEOUT_MS
-			m.remuxed = m.item.id
-			m.restart(REMUX)
-			return
+		if m.loading = invalid and m.retrying = invalid
+			if not m.started and m.stream.direct and m.opened.TotalMilliseconds() > OPEN_TIMEOUT_MS
+				m.remuxed = m.item.id
+				m.restart(REMUX)
+				return
+			else if not m.started and m.opened.TotalMilliseconds() > CONVERT_TIMEOUT_MS
+				if m.mode < TRANSCODE then m.restart(m.mode + 1) else m.fail(t("never_started"))
+				return
+			else if m.started and m.stuck(at, present)
+				return
+			end if
 		end if
 		m.checkSegment(at, present)
 		' También en pausa: si no, el servidor corta la conversión al minuto
@@ -483,6 +511,34 @@ class Player
 			m.drawLine()
 			if m.hideAt > 0 and present > m.hideAt and not m.paused() and m.scrub < 0 and not m.choosing then m.hide()
 		end if
+	end sub
+
+	' Mira que el video avance. Devuelve true si se lo cerró o se lo volvió a pedir.
+	private function stuck(at as integer, present as integer) as boolean
+		if at <> m.stillAt or m.paused()
+			' Un salto no cuenta: la traba se da por superada tras diez segundos de corrido
+			moved = at - m.stillAt
+			if moved > 0 and moved < 2000 then m.advanced += moved
+			if m.advanced > 10000 then m.stalls = 0
+			m.stillAt = at
+			m.stillSince = present
+			return false
+		end if
+		if present - m.stillSince < STUCK_MS then return false
+		total = m.durationMs()
+		' Hay archivos que duran un poco menos de lo que dicen
+		if total > 0 and at > total - 3000
+			m.ended()
+			return true
+		end if
+		m.advanced = 0
+		m.stalls++
+		if m.stalls > STUCK_RETRIES then m.fail(t("stalled")) else m.restart(m.mode)
+		return true
+	end function
+
+	private sub ended()
+		if m.sleepAt = AT_END then m.leave() else m.playNext()
 	end sub
 
 	private sub checkSegment(at as integer, present as integer)

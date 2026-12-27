@@ -153,6 +153,8 @@ function texts_es() as object
 		server_answered: "el servidor respondió {0}"
 		no_video_file: "no hay archivo de video"
 		unsupported: "formato no compatible"
+		stalled: "el video se trabó"
+		never_started: "el video no arrancó"
 		server_slow: "el servidor no respondió a tiempo"
 		signed_out: "La sesión se cerró. Volvé a entrar."
 		keyboard_done: "Listo"
