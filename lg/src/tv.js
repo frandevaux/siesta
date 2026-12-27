@@ -12,6 +12,12 @@ export const tv = {
 	ip: '',
 }
 
+/** Teclas del control. Los códigos por encima de 400 son los de LG. */
+export const KEYS = {
+	37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 461: 'back', 27: 'back',
+	415: 'play', 19: 'pause', 10252: 'playpause', 179: 'playpause', 32: 'playpause', 413: 'stop', 412: 'rewind', 417: 'forward', 176: 'next', 177: 'previous',
+}
+
 export function detect() {
 	if (!window.PalmServiceBridge) return
 	const bridge = new window.PalmServiceBridge()

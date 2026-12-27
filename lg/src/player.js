@@ -1,6 +1,6 @@
 import * as api from './api.js'
 import { appear, el, focus, focused, hasFocus, Panel, pill, step, toast } from './dom.js'
-import { inLanguage, spokenLanguage, tvOrder } from './languages.js'
+import { inLanguage, spokenLanguage } from './languages.js'
 import { clock, reshuffle, shiftLabel, TICKS_PER_MS } from './models.js'
 import { needsRemux, prefs, setNeedsRemux } from './prefs.js'
 import { buildProfile } from './profile.js'
@@ -8,6 +8,7 @@ import { qualities } from './settings.js'
 import { parseAss, parseVtt } from './subtitles.js'
 import { decimal, t } from './texts.js'
 import { tv } from './tv.js'
+import { newVideo, setZoom, SPEEDS, tvOrder, ZOOMS } from './video.js'
 
 const STARTED = '', PROGRESS = '/Progress', STOPPED = '/Stopped'
 const AUTO = ['Intro', 'Recap', 'Commercial']
@@ -125,9 +126,9 @@ export class Player {
 	/** Un elemento de video nuevo por archivo: reutilizarlo deja al reproductor de webOS en un estado incierto. */
 	open(url, startMs) {
 		this.release()
-		const v = this.video = document.createElement('video')
+		const v = this.video = newVideo(startMs)
 		v.autoplay = true
-		v.style.objectFit = this.zoom
+		setZoom(v, this.zoom)
 		v.volume = this.volume
 		this.pending = startMs
 		this.tracksApplied = false
@@ -645,15 +646,15 @@ export class Player {
 			plain(t('sleep_timer'), () => this.pickSleep()),
 			// Los que vienen incrustados en la imagen no se pueden correr
 			...(this.stream && this.stream.subtitles.some(t => t.index === this.subtitleIndex && t.delivery === 'External') ? [plain(t('sync_subtitles'), () => this.syncSubtitles())] : []),
-			plain(t('speed'), () => this.openPanel(t('speed'), [.5, .75, 1, 1.25, 1.5, 2].map(v => ({
+			...(SPEEDS.length > 1 ? [plain(t('speed'), () => this.openPanel(t('speed'), SPEEDS.map(v => ({
 				label: v === 1 ? t('speed_normal') : `${decimal(v)}×`, selected: v === this.speed,
 				action: () => { this.speed = v; if (this.video) this.video.playbackRate = v },
-			})))),
+			}))))] : []),
 			plain(t('quality'), () => this.openPanel([t('quality'), this.stream && t({ DirectPlay: 'play_original', DirectStream: 'play_repackaged', Transcode: 'play_converted' }[this.stream.method])].filter(Boolean).join('  ·  '), qualities().map(([label, v]) => ({
 				label, selected: v === this.mbps, action: () => { if (v !== this.mbps) { this.mbps = v; this.restart(api.DIRECT) } },
 			})))),
-			plain(t('picture'), () => this.openPanel(t('picture'), [[t('zoom_original'), 'contain'], [t('zoom_crop'), 'cover'], [t('zoom_stretch'), 'fill']].map(([label, v]) => ({
-				label, selected: v === this.zoom, action: () => { this.zoom = v; if (this.video) this.video.style.objectFit = v },
+			plain(t('picture'), () => this.openPanel(t('picture'), ZOOMS.map(([name, v]) => ({
+				label: t(name), selected: v === this.zoom, action: () => { this.zoom = v; if (this.video) setZoom(this.video, v) },
 			})))),
 		])
 	}

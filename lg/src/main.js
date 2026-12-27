@@ -9,7 +9,7 @@ import { Player } from './player.js'
 import { addMix, session } from './prefs.js'
 import { SettingsPage } from './settings.js'
 import { language, t } from './texts.js'
-import { detect, leaveApp, tv } from './tv.js'
+import { detect, KEYS, leaveApp, tv } from './tv.js'
 
 /** Pestañas, con lo que abre cada una. La de videos existe solo si el servidor tiene una biblioteca de ese tipo. */
 const TABS = {
@@ -229,11 +229,11 @@ const host = {
 		if (this.player) return this.player.key('back', 0)
 		if (this.panel) return this.closePanel()
 		if (this.login && this.login.back()) return
-		if (this.login || !this.top) return leaveApp()
+		if (this.login || !this.top) return leaveApp(this)
 		if (this.pages.length > 1) return this.pop()
 		const onNav = hasFocus(this.nav.el)
 		if (!onNav && this.top.toTop()) return
-		if (this.nav.selected === 0) return leaveApp()
+		if (this.nav.selected === 0) return leaveApp(this)
 		if (onNav) { this.nav.select(0); this.nav.flush() } else this.nav.focus()
 	},
 
@@ -249,11 +249,7 @@ const host = {
 	},
 }
 
-// Control remoto. Los códigos por encima de 400 son los de LG.
-const KEYS = {
-	37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 461: 'back', 27: 'back',
-	415: 'play', 19: 'pause', 10252: 'playpause', 179: 'playpause', 32: 'playpause', 413: 'stop', 412: 'rewind', 417: 'forward', 176: 'next', 177: 'previous',
-}
+// Control remoto
 let repeats = 0
 let hold = 0
 
@@ -324,12 +320,19 @@ addEventListener('wheel', e => {
 	if (target) target.wheel(d)
 }, { passive: true })
 
-// Al pasar a otra app o apagar la tele se libera el video y queda guardado el avance
+// Al pasar a otra app o apagar la tele queda guardado el avance y se libera el video, salvo que el reproductor sepa suspenderlo
 const RENEW = 15 * 60000
 let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
-	if (document.hidden) { hiddenAt = Date.now(); host.closePlayer(); return }
-	if (hiddenAt && Date.now() - hiddenAt >= RENEW && host.home) host.home.renew()
+	const { player } = host
+	if (document.hidden) {
+		hiddenAt = Date.now()
+		if (!(player && player.suspend && player.suspend())) host.closePlayer()
+		return
+	}
+	const long = !!hiddenAt && Date.now() - hiddenAt >= RENEW
+	if (player && player.resume) long ? host.closePlayer() : player.resume()
+	if (long && host.home) host.home.renew()
 	host.changed()
 })
 
