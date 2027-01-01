@@ -66,16 +66,17 @@ adb connect TV_IP:PORT
 adb install -r siesta-arm32.apk
 ```
 
-New versions install over the old one and keep you signed in. Siesta does not update itself.
+New versions install over the old one and keep you signed in. From 0.9.0 on, you can update on Google TV and Android TV from **Settings → Check for updates**: the app downloads the new version from GitHub and Android asks you to confirm. The first time, you have to allow Siesta to install apps.
 
 ## Permissions and privacy
 
-The app only connects to your server. While you choose one, it also looks for Jellyfin servers on your home network. It has no ads and no usage tracking.
+The app only connects to your server. While you choose one, it also looks for Jellyfin servers on your home network, and it contacts GitHub only when you check for updates. It has no ads and no usage tracking.
 
 | Permission | What for |
 |---|---|
 | Network | Talking to your server. |
 | TV guide | Publishing the row on the home screen. |
+| Install apps (optional) | Updating from Settings. Android asks for confirmation every time. |
 | Device administrator (optional) | Letting the sleep timer turn the screen off. You turn it on and off in Settings. Remove it before uninstalling the app. |
 
 It accepts servers without HTTPS because that is common on a home network. Without HTTPS your password travels unencrypted, so use HTTPS if you connect from outside your home. The app stores the session, never the password.

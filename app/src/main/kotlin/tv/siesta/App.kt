@@ -19,6 +19,7 @@ import okio.Path.Companion.toOkioPath
 import tv.siesta.data.Api
 import tv.siesta.data.Prefs
 import tv.siesta.data.Session
+import tv.siesta.data.Updates
 import tv.siesta.data.translate
 
 class App : Application() {
@@ -26,6 +27,7 @@ class App : Application() {
 	lateinit var api: Api
 	lateinit var prefs: Prefs
 	lateinit var images: ImageLoader
+	val updates by lazy { Updates(this, api.http) }
 
 	/** Sube cuando cambia algo del usuario (avance, visto), para refrescar las pantallas. */
 	val changes = MutableStateFlow(0)

@@ -2,9 +2,16 @@ package tv.siesta.ui
 
 import tv.siesta.R
 import tv.siesta.data.tr
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -13,10 +20,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.siesta.BuildConfig
 import tv.siesta.app
 import tv.siesta.data.LATIN
+import tv.siesta.data.Update
 import tv.siesta.player.PlayerActivity
 import tv.siesta.player.ScreenOff
 
@@ -27,6 +39,11 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 		setPadding(0, dp(84), 0, dp(30))
 	}
 	override val view: View get() = this
+
+	private var updateRow: TextView? = null
+	private var updateState = ""
+		set(v) { field = v; updateRow?.text = v }
+	private var updating: Job? = null
 
 	init {
 		isVerticalScrollBarEnabled = false
@@ -74,7 +91,54 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 			))
 		}
 		row(tr(R.string.version), BuildConfig.VERSION_NAME) {}
+		updateRow = row(tr(R.string.update_find), updateState, ::findUpdate)
 		if (focused != null) list.getChildAt(focused).requestFocus()
+	}
+
+	private fun findUpdate() {
+		if (updating?.isActive == true) return
+		updating = host.scope.launch {
+			updateState = tr(R.string.update_searching)
+			updateState = try {
+				val found = host.app.updates.find(BuildConfig.VERSION_NAME)
+				if (found != null) host.choose(tr(R.string.update_found, found.version), listOf(
+					Option(tr(R.string.update_install), plain = true, focused = true) { install(found) },
+					Option(tr(R.string.update_later), plain = true) {},
+				))
+				if (found == null) tr(R.string.update_none) else ""
+			} catch (e: CancellationException) { throw e } catch (e: Exception) { updateFailed(e) }
+		}
+	}
+
+	private fun install(update: Update) {
+		updating = host.scope.launch {
+			updateState = try {
+				if (!allowInstalls()) "" else if (host.app.updates.install(update) { updateState = if (it < 100) tr(R.string.update_downloading, it) else tr(R.string.update_installing) }) tr(R.string.update_done) else ""
+			} catch (e: CancellationException) { throw e } catch (e: Exception) { updateFailed(e) }
+		}
+	}
+
+	/**
+	 * Lleva al permiso para instalar y espera a que vuelvan. Se pide antes de bajar nada: si lo pidiera el instalador de
+	 * Android, al darlo se cierra y habría que empezar de nuevo.
+	 */
+	private suspend fun allowInstalls(): Boolean {
+		val packages = host.packageManager
+		if (packages.canRequestPackageInstalls()) return true
+		val screen = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${host.packageName}"))
+		// Si la tele no tiene esa pantalla, que pregunte el instalador
+		if (runCatching { host.startActivity(screen) }.isFailure) return true
+		Toast.makeText(host, tr(R.string.update_permission), Toast.LENGTH_LONG).show()
+		withTimeoutOrNull(5000) { while (host.hasWindowFocus()) delay(100) }
+		while (!host.hasWindowFocus()) delay(200)
+		return packages.canRequestPackageInstalls()
+	}
+
+	private fun updateFailed(e: Exception): String {
+		Log.w("Siesta", "No se pudo actualizar", e)
+		val why = if (e is UnknownHostException || e is ConnectException || e is SocketTimeoutException) tr(R.string.update_offline) else e.message ?: e.javaClass.simpleName
+		Toast.makeText(host, tr(R.string.update_failed, why), Toast.LENGTH_LONG).show()
+		return ""
 	}
 
 	private fun section(name: String) = list.addView(host.label(13f, Fonts.semibold, TEXT_3).apply { text = name },
@@ -87,7 +151,7 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 
 	private fun toggle(name: String, on: Boolean, set: (Boolean) -> Unit) = row(name, tr(if (on) R.string.yes else R.string.no)) { set(!on); build() }
 
-	private fun row(name: String, value: String, action: () -> Unit) {
+	private fun row(name: String, value: String, action: () -> Unit): TextView {
 		val bg = GradientDrawable().apply { cornerRadius = dp(12f); setColor(0xFF1C1C1E.toInt()) }
 		val left = host.label(16f, Fonts.medium).apply { text = name }
 		val right: TextView = host.label(15f, Fonts.regular, TEXT_2).apply { text = value }
@@ -106,6 +170,7 @@ class SettingsPage(private val host: MainActivity) : ScrollView(host), Screen {
 				right.setTextColor(if (f) 0x99000000.toInt() else TEXT_2)
 			}
 		}, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(6) })
+		return right
 	}
 
 	private fun focusFrom(start: Int, step: Int): Boolean {

@@ -159,6 +159,22 @@
 	<string name="sign_out_ask">Sign out on this TV?</string>
 	<string name="cancel">Cancel</string>
 	<string name="version">Version</string>
+	<string name="update_find">Check for updates</string>
+	<string name="update_searching">Checking…</string>
+	<string name="update_none">You have the latest version</string>
+	<string name="update_found">New version available: %1$s</string>
+	<string name="update_install">Download and install</string>
+	<string name="update_later">Not now</string>
+	<string name="update_downloading">Downloading %1$d%%</string>
+	<string name="update_installing">Installing…</string>
+	<string name="update_permission">Turn on Siesta, then go back to continue</string>
+	<string name="update_done">Updated: reopen the app</string>
+	<string name="update_failed">Couldn’t update: %1$s</string>
+	<string name="update_offline">couldn’t connect to GitHub</string>
+	<string name="update_answered">GitHub answered %1$d</string>
+	<string name="update_damaged">the download is damaged</string>
+	<string name="update_other_key">the installed app has a different signature</string>
+	<string name="update_no_space">there is no space left on the TV</string>
 	<string name="yes">On</string>
 	<string name="no">Off</string>
 

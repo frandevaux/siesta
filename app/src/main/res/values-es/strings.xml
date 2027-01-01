@@ -157,6 +157,22 @@
 	<string name="sign_out_ask">¿Cerrar sesión en esta tele?</string>
 	<string name="cancel">Cancelar</string>
 	<string name="version">Versión</string>
+	<string name="update_find">Buscar actualizaciones</string>
+	<string name="update_searching">Buscando…</string>
+	<string name="update_none">Ya tenés la última versión</string>
+	<string name="update_found">Hay una versión nueva: %1$s</string>
+	<string name="update_install">Descargar e instalar</string>
+	<string name="update_later">Ahora no</string>
+	<string name="update_downloading">Descargando %1$d %%</string>
+	<string name="update_installing">Instalando…</string>
+	<string name="update_permission">Activá Siesta y volvé atrás para seguir</string>
+	<string name="update_done">Actualizada: volvé a abrir la app</string>
+	<string name="update_failed">No se pudo actualizar: %1$s</string>
+	<string name="update_offline">no se pudo conectar con GitHub</string>
+	<string name="update_answered">GitHub respondió %1$d</string>
+	<string name="update_damaged">la descarga llegó dañada</string>
+	<string name="update_other_key">la app instalada tiene otra firma</string>
+	<string name="update_no_space">no hay espacio en la tele</string>
 	<string name="yes">Sí</string>
 	<string name="no">No</string>
 

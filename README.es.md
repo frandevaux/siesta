@@ -66,16 +66,17 @@ adb connect IP_DE_LA_TELE:PUERTO
 adb install -r siesta-arm32.apk
 ```
 
-Las versiones nuevas se instalan encima, sin perder la sesión. Siesta no se actualiza sola.
+Las versiones nuevas se instalan encima, sin perder la sesión. Desde la 0.9.0, en Google TV y Android TV se puede actualizar desde **Ajustes → Buscar actualizaciones**: la app baja la versión nueva de GitHub y Android te pide confirmar. La primera vez hay que permitirle a Siesta instalar apps.
 
 ## Permisos y privacidad
 
-La app solo se conecta a tu servidor. Mientras elegís uno, busca servidores Jellyfin en la red de tu casa. No tiene anuncios ni estadísticas de uso.
+La app solo se conecta a tu servidor. Mientras elegís uno, busca servidores Jellyfin en la red de tu casa, y se conecta con GitHub solo cuando buscás actualizaciones. No tiene anuncios ni estadísticas de uso.
 
 | Permiso | Para qué |
 |---|---|
 | Red | Hablar con tu servidor. |
 | Guía de TV | Publicar la fila en la pantalla principal. |
+| Instalar apps (opcional) | Actualizar desde Ajustes. Android pide confirmar cada vez. |
 | Administrador del dispositivo (opcional) | Que el temporizador apague la pantalla. Se activa y se quita desde Ajustes. Hay que quitarlo antes de desinstalar la app. |
 
 Acepta servidores sin HTTPS porque es lo habitual en una red local. Sin HTTPS, la contraseña viaja sin cifrar: si entrás desde afuera de tu casa, usá HTTPS. La app no guarda la contraseña, solo la sesión.
