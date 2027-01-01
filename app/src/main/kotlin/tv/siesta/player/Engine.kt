@@ -5,8 +5,10 @@ import tv.siesta.data.tr
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.datasource.DefaultDataSource
@@ -16,8 +18,11 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
+import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.TsExtractor
@@ -39,12 +44,29 @@ import tv.siesta.data.objects
 /** Corre los subtítulos respecto del video: positivo los atrasa, negativo los adelanta. */
 class SubtitleShift {
 	@Volatile var ms = 0L
+	val clock = HlsClock()
 
 	/** A los que dibujan texto (el de ExoPlayer y el de libass) se les dice que el video va por otro momento. */
 	fun wrap(factory: RenderersFactory) = RenderersFactory { handler, video, audio, text, metadata ->
 		factory.createRenderers(handler, video, audio, text, metadata).map { r ->
 			if (r.trackType != C.TRACK_TYPE_TEXT && r !is AssRenderer) r else object : ForwardingRenderer(r) {
-				override fun render(positionUs: Long, elapsedRealtimeUs: Long) = super.render(positionUs - ms * 1000, elapsedRealtimeUs)
+				/** Solo los que van aparte: los que vienen dentro del video ya siguen su reloj. */
+				private var external = false
+
+				override fun enable(configuration: RendererConfiguration, formats: Array<Format>, stream: SampleStream, positionUs: Long, joining: Boolean, mayRenderStartOfStream: Boolean, startPositionUs: Long, offsetUs: Long, id: MediaSource.MediaPeriodId) {
+					external = isExternal(formats.firstOrNull()?.id)
+					super.enable(configuration, formats, stream, positionUs, joining, mayRenderStartOfStream, startPositionUs, offsetUs, id)
+				}
+
+				override fun replaceStream(formats: Array<Format>, stream: SampleStream, startPositionUs: Long, offsetUs: Long, id: MediaSource.MediaPeriodId) {
+					external = isExternal(formats.firstOrNull()?.id)
+					super.replaceStream(formats, stream, startPositionUs, offsetUs, id)
+				}
+
+				override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+					val ahead = if (external && clock.active) clock.aheadUs() ?: return else 0
+					super.render(positionUs - ahead - ms * 1000, elapsedRealtimeUs)
+				}
 			}
 		}.toTypedArray()
 	}
@@ -57,10 +79,8 @@ fun buildPlayer(context: Context, ass: AssHandler, transfers: TransferListener, 
 		.setConstantBitrateSeekingEnabled(true)
 		.setConstantBitrateSeekingAlwaysEnabled(true)
 	val assParser = AssSubtitleParserFactory(ass)
-	val source = DefaultMediaSourceFactory(
-		DefaultDataSource.Factory(context, OkHttpDataSource.Factory(context.app.api.http).setTransferListener(transfers)),
-		extractors.withAssMkvSupport(assParser, ass),
-	).setSubtitleParserFactory(assParser)
+	val data = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(context.app.api.http).setTransferListener(transfers))
+	val normal = DefaultMediaSourceFactory(data, extractors.withAssMkvSupport(assParser, ass)).setSubtitleParserFactory(assParser)
 	val renderers = DefaultRenderersFactory(context)
 		.setEnableDecoderFallback(true)
 		.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -72,7 +92,7 @@ fun buildPlayer(context: Context, ass: AssHandler, transfers: TransferListener, 
 	}
 	return ExoPlayer.Builder(context)
 		.setRenderersFactory(subtitles.wrap(AssRenderersFactory(ass, renderers)))
-		.setMediaSourceFactory(source)
+		.setMediaSourceFactory(ServerSources(normal, data, assParser, subtitles.clock))
 		.setTrackSelector(selector)
 		// El valor de fábrica reserva unos 140 MB; en una tele de 2 GB alcanza con esto
 		.setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(64 * 1024 * 1024).build())
@@ -80,6 +100,9 @@ fun buildPlayer(context: Context, ass: AssHandler, transfers: TransferListener, 
 			.setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
 		.build()
 		.also(ass::init)
+		.also { it.addListener(object : Player.Listener {
+			override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) subtitles.clock.ready() }
+		}) }
 }
 
 class Track(o: JSONObject) : Spoken {
@@ -146,6 +169,8 @@ fun ExoPlayer.selectAudio(ordinal: Int) {
 	trackSelectionParameters = trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build()
 }
 
+private fun isExternal(id: String?) = id?.contains("JF_EXTERNAL:") == true
+
 /** null apaga los subtítulos: además de no pedirlos, se desactiva la pista para que ExoPlayer no elija una solo. */
 fun ExoPlayer.selectSubtitle(stream: Stream, track: Track?): Boolean {
 	val params = trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -154,7 +179,6 @@ fun ExoPlayer.selectSubtitle(stream: Stream, track: Track?): Boolean {
 		return true
 	}
 	val groups = currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-	fun isExternal(id: String?) = id?.contains("JF_EXTERNAL:") == true
 	val group = if (track.delivery == "External") groups.firstOrNull { it.getTrackFormat(0).id?.endsWith("JF_EXTERNAL:${track.index}") == true }
 	else groups.filterNot { isExternal(it.getTrackFormat(0).id) }
 		.getOrNull(stream.subtitles.filter { it.delivery == track.delivery }.indexOfFirst { it.index == track.index })
